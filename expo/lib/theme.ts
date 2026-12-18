@@ -1,6 +1,10 @@
 import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 import { colorScheme, useColorScheme } from "nativewind";
+import { useMemo } from "react";
 import { type ColorValue, DynamicColorIOS, Platform, StyleSheet } from "react-native";
+
+import { useProfile } from "./store";
+import { faceFamily, resolveTokens, themes, type ThemeConfig, type Tokens } from "./themes";
 
 export { innerRadius, radius } from "./radius";
 
@@ -10,44 +14,23 @@ export const space = { inline: 4, stack: 8, item: 12, inset: 16, margin: 20, gro
 // One device pixel: the width of every separator line (`border-hairline`, `h-hairline` in classes).
 export const hairline = StyleSheet.hairlineWidth;
 
-// Hex mirror of the RGB channels in global.css — change a token in both places.
-export const palette = {
-  light: {
-    background: "#f2f2f7",
-    foreground: "#000000",
-    card: "#ffffff",
-    cardForeground: "#000000",
-    primary: "#0040dd",
-    primaryForeground: "#ffffff",
-    secondary: "#e5e5ea",
-    secondaryForeground: "#000000",
-    muted: "#e5e5ea",
-    mutedForeground: "#5c5c61",
-    destructive: "#d70015",
-    destructiveForeground: "#ffffff",
-    border: "#e7e7e8",
-    input: "#e5e5ea",
-  },
-  dark: {
-    background: "#000000",
-    foreground: "#ffffff",
-    card: "#1c1c1e",
-    cardForeground: "#ffffff",
-    primary: "#409cff",
-    primaryForeground: "#000000",
-    secondary: "#2c2c2e",
-    secondaryForeground: "#ffffff",
-    muted: "#2c2c2e",
-    mutedForeground: "#98989d",
-    destructive: "#ff453a",
-    destructiveForeground: "#000000",
-    border: "#38383a",
-    input: "#2c2c2e",
-  },
-} as const;
+// The Daylight theme, mirrored in global.css as the values before the person's own theme is applied.
+// Every theme's colors live in lib/themes.ts; the root layout hands the chosen one to NativeWind as variables.
+export const palette = { light: themes.universal.light, dark: themes.universal.dark } as const;
 
 export type ColorScheme = keyof typeof palette;
-export type ThemeColors = (typeof palette)[ColorScheme];
+export type ThemeColors = Tokens;
+
+/** The active profile's theme, accent and appearance; switching profile switches all three. */
+export function useThemeConfig(): ThemeConfig {
+  const { theme, accent, appearance } = useProfile().prefs;
+  return useMemo(() => ({ theme, accent, appearance }), [theme, accent, appearance]);
+}
+/** The chosen theme's lettering and the way it draws a week. */
+export function useThemeStyle() {
+  const def = themes[useThemeConfig().theme];
+  return { family: faceFamily(def.face), titleWeight: def.titleWeight, week: def.week, caps: def.caps, face: def.face };
+}
 
 // NativeWind's store is what `dark:` utilities read, so hook colors and utilities cannot disagree.
 export function useAppColorScheme(): ColorScheme {
@@ -55,7 +38,9 @@ export function useAppColorScheme(): ColorScheme {
 }
 
 export function useThemeColors(): ThemeColors {
-  return palette[useAppColorScheme()];
+  const cfg = useThemeConfig();
+  const scheme = useAppColorScheme();
+  return useMemo(() => resolveTokens(cfg, scheme), [cfg, scheme]);
 }
 
 /**
@@ -69,8 +54,7 @@ export function dynamicColor(light: string, dark: string): ColorValue {
   return colorScheme.get() === "dark" ? dark : light;
 }
 
-function navigationTheme(scheme: ColorScheme, base: Theme): Theme {
-  const colors = palette[scheme];
+function navigationTheme(scheme: ColorScheme, base: Theme, colors: Tokens = palette[scheme]): Theme {
   return {
     ...base,
     colors: {
@@ -88,3 +72,9 @@ export const navigationThemes: Record<ColorScheme, Theme> = {
   light: navigationTheme("light", DefaultTheme),
   dark: navigationTheme("dark", DarkTheme),
 };
+
+export function useNavigationTheme(): Theme {
+  const scheme = useAppColorScheme();
+  const colors = useThemeColors();
+  return useMemo(() => navigationTheme(scheme, scheme === "dark" ? DarkTheme : DefaultTheme, colors), [scheme, colors]);
+}

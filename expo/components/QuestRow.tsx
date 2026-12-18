@@ -1,0 +1,66 @@
+import { router } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { Pressable, View } from "react-native";
+
+import { domainOf, useProfile } from "@/lib/store";
+import { symbolProps } from "@/lib/symbols";
+import { useThemeColors } from "@/lib/theme";
+import type { Activity } from "@/lib/types";
+import { minutesText } from "@/lib/words";
+
+import { DomainArt } from "./parts";
+import { T } from "./T";
+
+type Props = {
+  activity: Activity;
+  done?: boolean;
+  /** The check control; without it the row only opens the activity. */
+  onToggle?: () => void;
+  /** A second line that changes what the person does: why it is suggested. */
+  note?: string;
+  /** Leads with the area's picture: the next thing to do, or a row in a library. */
+  picture?: boolean;
+  strong?: boolean;
+  trailing?: string;
+};
+
+/** One activity as a row, the same construction wherever an activity appears. */
+export function QuestRow({ activity, done, onToggle, note, picture, strong, trailing }: Props) {
+  const c = useThemeColors();
+  const p = useProfile();
+  const domain = domainOf(p, activity.domain);
+  return (
+    <View className="flex-row items-center">
+      {onToggle ? (
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!done }}
+          accessibilityLabel={`${activity.title}, ${done ? "done" : "not done"}`}
+          onPress={onToggle}
+          className="h-[52px] w-[44px] items-start justify-center active:opacity-60"
+        >
+          <View
+            style={{ width: 28, height: 28, borderRadius: 14, borderWidth: done ? 0 : 1.5, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" }}
+          >
+            {done ? <SymbolView {...symbolProps("checkmark")} size={16} tintColor={c.primaryForeground} /> : null}
+          </View>
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${activity.title}, ${minutesText(activity.minutes)}, ${domain.short}`}
+        onPress={() => router.push({ pathname: "/activity/[id]", params: { id: activity.id } })}
+        className="min-h-[52px] flex-1 flex-row items-center gap-item py-item active:opacity-60"
+      >
+        {picture ? <DomainArt domain={domain} rounded={12} style={{ width: 56, height: 56 }} /> : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <T weight={strong ? "600" : "400"} tone={done ? "muted" : "default"} style={done ? { textDecorationLine: "line-through" } : undefined}>
+            {activity.title}
+          </T>
+          <T size={13} tone="muted">{note ?? domain.short}</T>
+        </View>
+        <T size={15} tone="muted" tabular>{trailing ?? minutesText(activity.minutes)}</T>
+      </Pressable>
+    </View>
+  );
+}

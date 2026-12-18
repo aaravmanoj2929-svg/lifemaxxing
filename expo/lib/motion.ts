@@ -34,7 +34,14 @@ function subscribe(notify: () => void) {
     listeners.delete(notify);
   };
 }
-const readReduceMotion = () => reduceMotion;
+// The person's own in-app Reduce Motion switch wins over the system setting when it is on.
+let appReduceMotion = false;
+export function setAppReduceMotion(value: boolean) {
+  if (value === appReduceMotion) return;
+  appReduceMotion = value;
+  for (const notify of listeners) notify();
+}
+const readReduceMotion = () => (appReduceMotion ? true : reduceMotion);
 
 /** Whether Reduce Motion is on, updated the moment the person changes it. */
 export function useReduceMotion(): boolean {

@@ -1,0 +1,128 @@
+import type { SFSymbol } from "expo-symbols";
+
+export type Level = "new" | "building" | "experienced";
+export type Effort = 1 | 2 | 3;
+export type SourceId = "oecd" | "who" | "nih" | "habit" | "learning" | "sdt" | "cfpb" | "wcag";
+
+export type Activity = {
+  id: string;
+  domain: string;
+  title: string;
+  minutes: number;
+  effort: Effort;
+  levels: Level[];
+  benefit: string;
+  steps: string[];
+  resources: string[];
+  frequency?: string;
+  done: string;
+  reflect?: string;
+  source?: SourceId;
+  custom?: boolean;
+};
+
+export type Domain = {
+  id: string;
+  name: string;
+  short: string;
+  symbol: SFSymbol;
+  android: string;
+  blurb: string;
+  includes: string[];
+  goals: string[];
+  note?: { text: string; source: SourceId };
+  custom?: boolean;
+};
+
+export type ThemeId = "universal" | "editorial" | "performance" | "studio" | "architect" | "nature";
+export type AccentId = "theme" | "ink" | "cobalt" | "amber" | "sage" | "clay";
+export type ArchetypeId = "scholar" | "athlete" | "creator" | "builder" | "explorer" | "generalist" | "mix";
+export type Appearance = "system" | "light" | "dark" | "contrast";
+export type Density = "minimal" | "expressive" | "data";
+export type ModuleId = "quests" | "focus" | "week" | "special" | "domains" | "level";
+export type ModuleSetting = { id: ModuleId; shown: boolean; large: boolean };
+
+export type Prefs = {
+  name: string;
+  ageBand: "" | "under16" | "16to17" | "18to24" | "25plus";
+  domains: string[];
+  primary: string;
+  secondary: string[];
+  levels: Record<string, Level>;
+  dailyMinutes: number;
+  sessionMinutes: number;
+  sessionsPerWeek: number;
+  effort: number;
+  pace: number;
+  emphasis: Record<string, number>;
+  varies: boolean;
+  motivations: string[];
+  obstacles: string[];
+  archetype: ArchetypeId;
+  theme: ThemeId;
+  appearance: Appearance;
+  glass: "regular" | "clear";
+  accent: AccentId;
+  density: Density;
+  reduceMotion: boolean;
+  largerText: boolean;
+  reduceTransparency: boolean;
+  lowClutter: boolean;
+  streaks: boolean;
+  restDays: number;
+  paused: boolean;
+  modules: ModuleSetting[];
+};
+
+export type Goal = {
+  id: string;
+  title: string;
+  domain: string;
+  outcome: string;
+  nextAction: string;
+  perWeek: number;
+  reviewDate: string;
+  status: "active" | "paused";
+};
+
+export type Completion = {
+  id: string;
+  activityId: string;
+  title: string;
+  domain: string;
+  minutes: number;
+  xp: number;
+  date: string;
+  at: number;
+  reflection?: string;
+};
+
+export type Review = {
+  id: string;
+  date: string;
+  well: string;
+  hard: string;
+  next: string;
+  summary: string;
+};
+
+export type Profile = {
+  id: string;
+  sample: boolean;
+  prefs: Prefs;
+  goals: Goal[];
+  completions: Completion[];
+  plan: Record<string, string[]>;
+  /** Activities the person put on a day by hand; a rebuilt plan always keeps them. */
+  manual: Record<string, string[]>;
+  lighter: Record<string, boolean>;
+  favourites: string[];
+  saved: string[];
+  dismissed: string[];
+  custom: Activity[];
+  customDomains: { id: string; name: string }[];
+  reviews: Review[];
+  session: { activityId: string; startedAt: number } | null;
+};
+
+export type AppState = { onboarded: boolean; activeId: string; profiles: Record<string, Profile> };

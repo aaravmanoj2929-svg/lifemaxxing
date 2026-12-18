@@ -4,9 +4,9 @@ import "../global.css";
 import Constants from "expo-constants";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { colorScheme } from "nativewind";
-import { useLayoutEffect } from "react";
-import { Platform } from "react-native";
+import { colorScheme, vars } from "nativewind";
+import { useEffect, useLayoutEffect, useMemo } from "react";
+import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
@@ -16,8 +16,10 @@ import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
-import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
-import { navigationThemes, useAppColorScheme } from "../lib/theme";
+import { ReduceMotionSync, setAppReduceMotion, useEntranceReady } from "../lib/motion";
+import { ensureToday, useProfile, useReady } from "../lib/store";
+import { useAppColorScheme, useNavigationTheme, useThemeColors } from "../lib/theme";
+import { tokenVars } from "../lib/themes";
 import { ToastHost } from "../components/ui/Toast";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
@@ -57,6 +59,29 @@ export const unstable_settings = {
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
+  const ready = useReady();
+  const { appearance, reduceMotion } = useProfile().prefs;
+  const colors = useThemeColors();
+  const navigationTheme = useNavigationTheme();
+  // The person's theme as CSS variables, so every `bg-background`, `text-primary`… below follows it.
+  const themeVars = useMemo(() => vars(tokenVars(colors)), [colors]);
+  const web = Platform.OS === "web";
+  const pushed = {
+    headerShown: true,
+    headerBackButtonDisplayMode: "minimal" as const,
+    headerShadowVisible: false,
+    headerTintColor: colors.primary,
+    headerTitleStyle: { color: colors.foreground },
+    headerStyle: web ? { backgroundColor: colors.background } : undefined,
+    contentStyle: { backgroundColor: colors.background },
+  };
+  const sheet = {
+    ...pushed,
+    presentation: "formSheet" as const,
+    sheetGrabberVisible: true,
+    sheetAllowedDetents: [0.75, 1],
+    sheetCornerRadius: 28,
+  };
 
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
@@ -71,7 +96,21 @@ export default function RootLayout() {
   }, [scheme]);
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
-  if (!entranceReady) return null;
+  useLayoutEffect(() => {
+    // Light and Dark pin the appearance; System and High Contrast follow the phone.
+    if (!ready) return;
+    colorScheme.set(appearance === "light" ? "light" : appearance === "dark" ? "dark" : "system");
+  }, [appearance, ready]);
+
+  useEffect(() => {
+    setAppReduceMotion(reduceMotion);
+  }, [reduceMotion]);
+
+  useEffect(() => {
+    if (ready) ensureToday();
+  }, [ready]);
+
+  if (!entranceReady || !ready) return null;
 
   return (
     // Native gesture components need this root, and Expo Router does not provide it.
@@ -80,7 +119,8 @@ export default function RootLayout() {
         <LovablePreviewErrorReporter>
           <LovablePreviewSafeArea>
             <LovableSimulatorGuard>
-              <ThemeProvider value={navigationThemes[scheme]}>
+              <ThemeProvider value={navigationTheme}>
+               <View style={[{ flex: 1, backgroundColor: colors.background }, themeVars]}>
                 <LovablePreviewTextSelection />
                 <ReduceMotionSync />
                 <OSBridge />
@@ -91,9 +131,24 @@ export default function RootLayout() {
                       headerShown: false,
                       ...platformStackOptions,
                     }}
-                  />
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+                    <Stack.Screen name="activity/[id]" options={{ ...pushed, title: "" }} />
+                    <Stack.Screen name="domain/[id]" options={{ ...pushed, title: "" }} />
+                    <Stack.Screen name="plan" options={{ ...pushed, title: "My plan" }} />
+                    <Stack.Screen name="appearance" options={{ ...pushed, title: "Appearance" }} />
+                    <Stack.Screen name="arrange" options={{ ...pushed, title: "Today layout" }} />
+                    <Stack.Screen name="goals" options={{ ...pushed, title: "Goals" }} />
+                    <Stack.Screen name="review" options={{ ...pushed, title: "Weekly review" }} />
+                    <Stack.Screen name="evidence" options={{ ...pushed, title: "How it works" }} />
+                    <Stack.Screen name="goal" options={{ ...sheet, title: "Goal" }} />
+                    <Stack.Screen name="add" options={{ ...sheet, title: "Add your own" }} />
+                  </Stack>
                 </ExpandHost>
                 <ToastHost />
+               </View>
               </ThemeProvider>
             </LovableSimulatorGuard>
           </LovablePreviewSafeArea>
