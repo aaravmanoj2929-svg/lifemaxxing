@@ -11,12 +11,13 @@ import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { TabActionFab } from "@/components/tab-action";
 import { Week } from "@/components/Week";
-import { daysBetween, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
+import { addDays, daysBetween, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useEntrance } from "@/lib/motion";
 import { addToPlan, domainOf, setLighter, undoCompletion } from "@/lib/store";
 import { tabAction } from "@/lib/tabs";
+import { useThemeColors } from "@/lib/theme";
 import { archetypes } from "@/lib/themes";
 import type { ModuleId } from "@/lib/types";
 import { dailyMessage, greeting, minutesText } from "@/lib/words";
@@ -29,6 +30,7 @@ export default function Today() {
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const enter = useEntrance("today");
+  const c = useThemeColors();
   const minimal = prefs.density === "minimal";
   const data = prefs.density === "data";
 
@@ -145,14 +147,11 @@ export default function Today() {
       );
     }
     if (kind === "athlete") {
-      let row = 0;
       const days = new Set(p.completions.filter((c) => c.domain === "fitness").map((c) => c.date));
+      let row = 0;
       for (let i = 0; i < 14; i++) {
-        const key = weekKeys(today)[0];
-        const day = new Date(new Date(`${today}T12:00:00`).getTime() - i * 86400000);
-        const k = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-        if (days.has(k)) row++;
-        else if (i > 0 || !key) break;
+        if (days.has(addDays(today, -i))) row++;
+        else if (i > 0) break;
       }
       const restPlanned = plan.some((a) => a.id === "sl-rest");
       return (
@@ -304,7 +303,7 @@ export default function Today() {
               <T size={13} tone="onPrimary">In progress</T>
               <T weight="600" tone="onPrimary">{session.title}</T>
             </View>
-            <LiveTime date={new Date(p.session!.startedAt)} format="timer" size={17} weight="semibold" color={undefined} />
+            <LiveTime date={new Date(p.session!.startedAt)} format="timer" size={17} weight="semibold" color={c.primaryForeground} />
           </Pressable>
         ) : null}
 

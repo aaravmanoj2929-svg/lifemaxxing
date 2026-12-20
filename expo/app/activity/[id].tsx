@@ -1,0 +1,160 @@
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Glass } from "@/components/Glass";
+import { HeaderActions, LiveTime } from "@/components/native";
+import { DomainArt, PrimaryButton, QuietButton } from "@/components/parts";
+import { Block, Field, Screen } from "@/components/Screen";
+import { T } from "@/components/T";
+import { useToast } from "@/components/ui/Toast";
+import { sources } from "@/lib/domains";
+import { useComplete, useDay } from "@/lib/hooks";
+import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
+import { useThemeColors } from "@/lib/theme";
+import { effortName, levelsText, minutesText } from "@/lib/words";
+
+export default function ActivityScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const d = useDay();
+  const { p } = d;
+  const a = d.byId.get(id);
+  const insets = useSafeAreaInsets();
+  const c = useThemeColors();
+  const toast = useToast();
+  const complete = useComplete();
+  const [reflection, setReflection] = useState("");
+
+  if (!a) {
+    return (
+      <Screen>
+        <T size={22} display>This activity is no longer here</T>
+        <View className="mt-inset"><PrimaryButton label="Back" onPress={() => router.back()} /></View>
+      </Screen>
+    );
+  }
+  const domain = domainOf(p, a.domain);
+  const planned = d.plan.some((x) => x.id === id);
+  const doneEntry = d.doneToday.find((x) => x.activityId === id);
+  const running = p.session?.activityId === id;
+  const fav = p.favourites.includes(id);
+  const saved = p.saved.includes(id);
+  const reason = d.reasons.get(id);
+  const times = p.completions.filter((x) => x.activityId === id).length;
+
+  const finish = () => {
+    complete(id, reflection);
+    setReflection("");
+  };
+  const notForMe = () => {
+    dismissActivity(id);
+    toast.show({ message: "Hidden from suggestions", action: { label: "Undo", onPress: () => restoreDismissed(id) } });
+    router.back();
+  };
+  const swap = () => {
+    const next = replaceInPlan(id);
+    if (next) {
+      toast.show({ message: `Replaced with ${next.title}` });
+      router.replace({ pathname: "/activity/[id]", params: { id: next.id } });
+    } else toast.show({ message: "Nothing else fits right now" });
+  };
+  const facts: [string, string][] = [
+    ["Time", minutesText(a.minutes)],
+    ["Effort", effortName[a.effort]],
+    ["Suits", levelsText(a)],
+    ["How often", a.frequency ?? "Whenever you like"],
+    ["You need", a.resources.length ? a.resources.join(", ") : "Nothing special"],
+  ];
+
+  const footer = (
+    <Glass style={{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 12, borderRadius: 28, padding: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {doneEntry ? (
+        <>
+          <T style={{ flex: 1, paddingLeft: 12 }} weight="600">Done today, +{doneEntry.xp} XP</T>
+          <Pressable accessibilityRole="button" onPress={() => undoCompletion(doneEntry.id)} className="min-h-[48px] justify-center rounded-full px-inset active:opacity-60">
+            <T tone="primary" weight="600">Undo</T>
+          </Pressable>
+        </>
+      ) : running ? (
+        <>
+          <View style={{ paddingLeft: 12, minWidth: 76 }}>
+            <LiveTime date={new Date(p.session!.startedAt)} format="timer" size={22} weight="semibold" color={c.foreground} />
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Stop without finishing" onPress={endSession} className="min-h-[48px] justify-center px-item active:opacity-60">
+            <T tone="muted">Stop</T>
+          </Pressable>
+          <View style={{ flex: 1 }}><PrimaryButton label="Finish" icon="checkmark" onPress={finish} /></View>
+        </>
+      ) : (
+        <>
+          <Pressable accessibilityRole="button" onPress={finish} className="min-h-[52px] justify-center px-inset active:opacity-60">
+            <T weight="600">Mark done</T>
+          </Pressable>
+          <View style={{ flex: 1 }}><PrimaryButton label="Do now" icon="play.fill" onPress={() => startSession(id)} /></View>
+        </>
+      )}
+    </Glass>
+  );
+
+  return (
+    <Screen bottom={96} footer={footer}>
+      <Stack.Screen options={{ title: "" }} />
+      <HeaderActions actions={[{ icon: fav ? "star.fill" : "star", label: fav ? "Remove favourite" : "Favourite", onPress: () => toggleFavourite(id) }]} />
+      <DomainArt domain={domain} style={{ height: 168 }} />
+      <View style={{ gap: 4, marginTop: 16 }}>
+        <T size={15} tone="muted">{domain.name}</T>
+        <T size={28} display accessibilityRole="header">{a.title}</T>
+        <T>{a.benefit}</T>
+      </View>
+      {reason && p.prefs.domains.includes(a.domain) ? <T size={15} tone="muted" style={{ marginTop: 12 }}>{reason}</T> : null}
+
+      <View className="mt-group overflow-hidden rounded-card bg-card">
+        {facts.map(([k, v], i) => (
+          <View key={k}>
+            {i > 0 ? <View className="ml-inset h-hairline bg-border" /> : null}
+            <View className="min-h-[44px] flex-row items-center gap-item px-inset py-stack">
+              <T size={15} tone="muted" style={{ width: 88 }}>{k}</T>
+              <T size={15} style={{ flex: 1 }}>{v}</T>
+            </View>
+          </View>
+        ))}
+      </View>
+
+      <View className="mt-inset flex-row flex-wrap gap-stack">
+        <QuietButton label={planned ? "Remove from today" : "Add to my plan"} icon={planned ? "minus" : "plus"} onPress={() => (planned ? removeFromPlan(id) : addToPlan(id))} />
+        <QuietButton label={saved ? "Saved" : "Save for later"} icon={saved ? "bookmark.fill" : "bookmark"} onPress={() => toggleSaved(id)} />
+      </View>
+
+      <Block title="Steps">
+        {a.steps.map((s, i) => (
+          <View key={i} className="flex-row gap-item">
+            <T tone="muted" weight="600" tabular style={{ width: 20 }}>{i + 1}</T>
+            <T style={{ flex: 1 }}>{s}</T>
+          </View>
+        ))}
+      </Block>
+      <Block title="Done when">
+        <T>{a.done}</T>
+        {times ? <T size={15} tone="muted">You have done this {times} {times === 1 ? "time" : "times"}.</T> : null}
+      </Block>
+      {!doneEntry ? (
+        <Block title="Reflection">
+          <Field label={`${a.reflect ?? "Anything you want to remember?"} Optional.`} value={reflection} onChangeText={setReflection} multiline placeholder="A line or two" />
+        </Block>
+      ) : doneEntry.reflection ? (
+        <Block title="Reflection"><T>{doneEntry.reflection}</T></Block>
+      ) : null}
+      {a.source ? (
+        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(sources[a.source!].url)} className="mt-inset min-h-[44px] justify-center active:opacity-60">
+          <T size={15} tone="primary">Why this helps: {sources[a.source].by}, {sources[a.source].title}</T>
+        </Pressable>
+      ) : null}
+      <View className="mt-group flex-row flex-wrap gap-stack">
+        {planned && !doneEntry ? <QuietButton label="Replace with another" icon="arrow.triangle.2.circlepath" onPress={swap} /> : null}
+        <QuietButton label="Not for me" icon="hand.thumbsdown" onPress={notForMe} />
+      </View>
+    </Screen>
+  );
+}

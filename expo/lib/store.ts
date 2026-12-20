@@ -6,7 +6,7 @@ import { useNow } from "@/components/native/useNow";
 import { library } from "./activities";
 import { getDomain } from "./domains";
 import { buildPlan, dayKey, milestones, rank, xpFor, type Milestone } from "./engine";
-import { ctxFor, defaultModules, emptyProfile, makeSamples } from "./samples";
+import { ctxFor, defaultPrefs, emptyProfile, makeSamples } from "./samples";
 import type { Activity, AppState, Completion, Goal, Prefs, Profile, Review } from "./types";
 
 const KEY = "lifemaxxing.state.v1";
@@ -254,21 +254,27 @@ export function switchProfile(id: string) {
   ensureToday();
 }
 
-export function skipOnboarding() {
-  commit({ ...state, onboarded: true, activeId: state.profiles.me ? "me" : "scholar" });
+/** Opens the person's own profile for setup, creating it the first time, so their choices preview live. */
+export function beginOnboarding() {
+  const me = state.profiles.me ?? emptyProfile("me", defaultPrefs());
+  commit({ ...state, activeId: "me", profiles: { ...state.profiles, me } });
 }
 
-/** Creates or updates the person's own profile from their onboarding answers. */
-export function finishOnboarding(prefs: Prefs, customDomains: { id: string; name: string }[]) {
-  const existing = state.profiles.me;
-  const layoutChanged = !existing || existing.prefs.archetype !== prefs.archetype;
-  const base = existing ?? emptyProfile("me", prefs);
-  const me: Profile = replanned({
-    ...base,
-    prefs: { ...prefs, modules: layoutChanged ? defaultModules(prefs.archetype) : base.prefs.modules },
-    customDomains,
-  });
-  commit({ onboarded: true, activeId: "me", profiles: { ...state.profiles, me } });
+/** Leaves setup. With nothing chosen, the person looks around with an example profile instead. */
+export function skipOnboarding() {
+  const me = state.profiles.me;
+  if (me && !me.prefs.domains.length && !me.completions.length) {
+    const { me: _gone, ...rest } = state.profiles;
+    commit({ onboarded: true, activeId: "scholar", profiles: rest });
+  } else {
+    commit({ ...state, onboarded: true });
+    if (me) update((p) => replanned(p));
+  }
+}
+
+export function finishOnboarding() {
+  commit({ ...state, onboarded: true, activeId: "me" });
+  update((p) => replanned(p));
 }
 
 /** Example profiles go back to how they shipped; the person's own profile is untouched. */
