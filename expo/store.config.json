@@ -1,0 +1,33 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "LifeMaxxing: Goals & Habits",
+        "subtitle": "Daily plan, weekly review, XP",
+        "description": "Turn big goals into small steps you can finish today.\n\nLifeMaxxing helps you pick the areas of life you want to improve, set goals in each one, and see a short list of activities on your Today screen. Every activity comes with clear steps, a simple \"done when\" check, and space for a reflection.\n\nBuild a plan that fits your week. Choose how much time you have, how challenging you want things to feel, and where to put your emphasis. Rest days and runs are part of the plan, so progress stays sustainable.\n\nStay motivated without the pressure. Earn XP, level up, and keep your runs going while the Progress tab shows how far you have come.\n\nLook back and plan ahead. A weekly review helps you see what worked and decide what to do next week. Earlier reviews stay available whenever you want to revisit them.\n\nMake it yours. Write your own goals, pause the ones that can wait, and mark one as your first priority. Rearrange your Today layout and adjust the theme, accent, glass effect, detail level, and comfort settings.\n\nYou can see how suggestions are chosen and read the evidence behind the activities inside the app. Your data stays on your phone.",
+        "keywords": [
+          "productivity",
+          "self",
+          "improvement",
+          "planner",
+          "tracker",
+          "routine",
+          "motivation",
+          "journal",
+          "reflection"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "LifeMaxxing: Goals & Habits",
+        "shortDescription": "Set goals, follow a daily plan, earn XP and reflect with a weekly review.",
+        "fullDescription": "LifeMaxxing is a goal planner built around small daily actions. Choose the areas of life you care about, set goals in each, and get a focused Today screen with activities you can actually finish.\n\nEvery activity includes clear steps, a simple \"done when\" check, and a place to write a short reflection. That keeps each task concrete and helps you notice what is working.\n\nShape a plan that suits your week. Set the time you have available, pick how challenging things should be, and decide where to put your emphasis. Rest days and runs are built in, so your habits stay sustainable instead of burning you out.\n\nProgress is easy to follow. You earn XP, move up levels, and keep runs going, while the Progress tab gives a clear picture of how far you have come.\n\nA weekly review lets you look back, then set up the next week with intention. Earlier reviews are saved so you can see how your routine has evolved.\n\nPersonalize it fully. Write your own goals, pause some and keep others active, and mark one as your top priority. You can rearrange the Today layout and adjust the theme, accent color, glass effect, level of detail, and comfort options.\n\nTransparency matters here. The app explains how suggestions are chosen and shows the evidence behind its activities. Your information is stored on your phone.\n\nIf you want a self improvement planner that turns ambition into a simple daily routine, this app gives you the structure to start and the review to keep going."
+      }
+    }
+  }
+}
