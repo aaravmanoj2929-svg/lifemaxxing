@@ -67,6 +67,7 @@ export function emptyProfile(id: string, prefs: Prefs, sample = false): Profile 
     custom: [],
     customDomains: [],
     reviews: [],
+    stamps: [],
     session: null,
   };
 }

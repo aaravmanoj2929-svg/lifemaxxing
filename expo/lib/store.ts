@@ -32,7 +32,11 @@ AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) {
       const saved = JSON.parse(raw) as AppState;
-      if (saved?.profiles && saved.profiles[saved.activeId]) state = saved;
+      if (saved?.profiles && saved.profiles[saved.activeId]) {
+        // Profiles saved before Day Stamps existed have no list yet.
+        for (const p of Object.values(saved.profiles)) p.stamps ??= [];
+        state = saved;
+      }
     }
   })
   .catch(() => {})
@@ -290,5 +294,5 @@ export function eraseMine() {
 }
 
 export function resetMyProgress() {
-  update((p) => replanned({ ...p, completions: [], plan: {}, manual: {}, lighter: {}, reviews: [], session: null }));
+  update((p) => replanned({ ...p, completions: [], plan: {}, manual: {}, lighter: {}, reviews: [], stamps: [], session: null }));
 }

@@ -2,6 +2,7 @@
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
 import Constants from "expo-constants";
+import { useFonts } from "expo-font";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme, vars } from "nativewind";
@@ -16,6 +17,7 @@ import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
+import { serifFonts } from "../lib/fonts";
 import { ReduceMotionSync, setAppReduceMotion, useEntranceReady } from "../lib/motion";
 import { ensureToday, useProfile, useReady } from "../lib/store";
 import { useAppColorScheme, useNavigationTheme, useThemeColors } from "../lib/theme";
@@ -60,6 +62,8 @@ export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
   const ready = useReady();
+  // A font that fails to load falls back to the system face rather than holding the app on a blank screen.
+  const [fontsLoaded, fontsError] = useFonts(serifFonts);
   const { appearance, reduceMotion } = useProfile().prefs;
   const colors = useThemeColors();
   const navigationTheme = useNavigationTheme();
@@ -110,7 +114,7 @@ export default function RootLayout() {
     if (ready) ensureToday();
   }, [ready]);
 
-  if (!entranceReady || !ready) return null;
+  if (!entranceReady || !ready || (!fontsLoaded && !fontsError)) return null;
 
   return (
     // Native gesture components need this root, and Expo Router does not provide it.
