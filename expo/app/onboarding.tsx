@@ -1,7 +1,8 @@
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Glass } from "@/components/Glass";
@@ -16,12 +17,23 @@ import { domains as allDomains } from "@/lib/domains";
 import { buildPlan } from "@/lib/engine";
 import { readable, useColumns } from "@/lib/layout";
 import { ctxFor, defaultModules, planDefaults } from "@/lib/samples";
-import { activitiesOf, addCustomDomain, beginOnboarding, domainOf, finishOnboarding, setPrefs, skipOnboarding, useAppState, useProfile, useToday } from "@/lib/store";
+import {
+  activitiesOf,
+  addCustomDomain,
+  beginOnboarding,
+  domainOf,
+  finishOnboarding,
+  setPrefs,
+  skipOnboarding,
+  useAppState,
+  useProfile,
+  useToday,
+} from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 import { archetypeOrder, archetypes, suggestArchetype, themeOrder, themes } from "@/lib/themes";
 import type { ArchetypeId, Level, Prefs } from "@/lib/types";
-import { minutesText, motivations, obstacles, pathName } from "@/lib/words";
+import { minutesText, motivations, obstacles } from "@/lib/words";
 
 const STEPS = 8;
 const levels: Level[] = ["new", "building", "experienced"];
@@ -32,6 +44,16 @@ const ages: { label: string; value: Prefs["ageBand"] }[] = [
   { label: "25+", value: "25plus" },
 ];
 
+const hapticSelect = () => {
+  if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
+};
+const hapticImpact = () => {
+  if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+};
+const hapticSuccess = () => {
+  if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+};
+
 export default function Onboarding() {
   const state = useAppState();
   const p = useProfile();
@@ -39,22 +61,109 @@ export default function Onboarding() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const { width: tile } = useColumns(150);
+
   const [step, setStep] = useState(state.onboarded ? 1 : 0);
   const [custom, setCustom] = useState("");
   const [other, setOther] = useState("");
   const [picked, setPicked] = useState(false);
+  const [showA11y, setShowA11y] = useState(false);
+
+  const scrollRef = useRef<ScrollView>(null);
+  const dirRef = useRef(1);
+  const fade = useRef(new Animated.Value(1)).current;
+  const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     beginOnboarding();
   }, []);
-  if (p.id !== "me") return <View className="flex-1 bg-background" />;
 
   const { prefs } = p;
-  const toggle = (key: "motivations" | "obstacles", id: string) =>
+
+  // Reset scroll position and animate step transitions
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    if (prefs.reduceMotion) {
+      fade.setValue(1);
+      slide.setValue(0);
+      return;
+    }
+    fade.setValue(0);
+    slide.setValue(dirRef.current * 18);
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }),
+      Animated.timing(slide, { toValue: 0, duration: 220, useNativeDriver: true }),
+    ]).start();
+  }, [step, prefs.reduceMotion, fade, slide]);
+
+  const applyLayout = useCallback(
+    (a: ArchetypeId) => setPrefs({ archetype: a, theme: archetypes[a].theme, accent: "theme", modules: defaultModules(a) }),
+    []
+  );
+
+  // Resolve next/previous step, auto-skipping Steps 2 & 3 if no domains are selected
+  const go = useCallback(
+    (rawTo: number) => {
+      const forward = rawTo >= step;
+      dirRef.current = forward ? 1 : -1;
+
+      let to = rawTo;
+      if (prefs.domains.length === 0) {
+        if (forward && (to === 2 || to === 3)) to = 4;
+        if (!forward && (to === 2 || to === 3)) to = 1;
+      }
+
+      if (to >= STEPS) {
+        hapticSuccess();
+        finishOnboarding();
+        router.replace("/today");
+        return;
+      }
+
+      if (to < 0) return;
+
+      hapticImpact();
+      if (to === 7 && !picked && !state.onboarded) {
+        const primary = prefs.primary || prefs.domains[0] || "";
+        if (!prefs.primary && primary) setPrefs({ primary });
+        applyLayout(suggestArchetype(prefs.domains, primary));
+      }
+      setStep(to);
+    },
+    [step, prefs.domains, prefs.primary, picked, state.onboarded, applyLayout]
+  );
+
+  // Intercept Android hardware back button
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (step > 0) {
+        go(step - 1);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [step, go]);
+
+  // Only compute the live plan preview on Step 4
+  const preview = useMemo(() => {
+    if (step !== 4 || p.id !== "me") return [];
+    const acts = activitiesOf(p);
+    const byId = new Map(acts.map((a) => [a.id, a]));
+    return buildPlan(acts, ctxFor(p, today))
+      .map((id) => byId.get(id))
+      .filter((a): a is NonNullable<typeof a> => Boolean(a));
+  }, [step, p, today]);
+
+  if (p.id !== "me") return <View className="flex-1 bg-background" />;
+
+  const toggle = (key: "motivations" | "obstacles", id: string) => {
+    hapticSelect();
     setPrefs({ [key]: prefs[key].includes(id) ? prefs[key].filter((x) => x !== id) : [...prefs[key], id] });
-  const applyLayout = (a: ArchetypeId) => setPrefs({ archetype: a, theme: archetypes[a].theme, accent: "theme", modules: defaultModules(a) });
+  };
 
   const toggleDomain = (id: string) => {
+    hapticSelect();
     const on = prefs.domains.includes(id);
     const next = on ? prefs.domains.filter((x) => x !== id) : [...prefs.domains, id];
     setPrefs({
@@ -63,7 +172,9 @@ export default function Onboarding() {
       secondary: prefs.secondary.filter((x) => x !== id),
     });
   };
+
   const setFocus = (id: string) => {
+    hapticSelect();
     if (prefs.primary === id) setPrefs({ primary: "" });
     else if (!prefs.primary) setPrefs({ primary: id, secondary: prefs.secondary.filter((x) => x !== id) });
     else if (prefs.secondary.includes(id)) setPrefs({ secondary: prefs.secondary.filter((x) => x !== id) });
@@ -71,45 +182,70 @@ export default function Onboarding() {
     else setPrefs({ primary: id, secondary: prefs.secondary });
   };
 
-  const go = (to: number) => {
-    if (to >= STEPS) {
-      finishOnboarding();
-      router.replace("/today");
-      return;
-    }
-    // Entering the look step: suggest a layout from what was chosen, unless the person already picked one.
-    if (to === 7 && !picked && !state.onboarded) {
-      const primary = prefs.primary || prefs.domains[0] || "";
-      if (!prefs.primary && primary) setPrefs({ primary });
-      applyLayout(suggestArchetype(prefs.domains, primary));
-    }
-    setStep(to);
+  const handleAddCustomDomain = () => {
+    const trimmed = custom.trim();
+    if (!trimmed) return;
+    hapticSelect();
+    addCustomDomain(trimmed);
+    setCustom("");
   };
+
+  const handleAddObstacle = () => {
+    const trimmed = other.trim();
+    if (!trimmed) return;
+    hapticSelect();
+    if (!prefs.obstacles.includes(trimmed)) {
+      setPrefs({ obstacles: [...prefs.obstacles, trimmed] });
+    }
+    setOther("");
+  };
+
   const leave = () => {
+    hapticImpact();
     skipOnboarding();
     router.replace("/today");
   };
 
-  const preview = buildPlan(activitiesOf(p), ctxFor(p, today)).map((id) => activitiesOf(p).find((a) => a.id === id)!).filter(Boolean);
   const head = (title: string, line: string) => (
     <View style={{ gap: 6, marginBottom: 20 }}>
-      <T size={28} display accessibilityRole="header">{title}</T>
+      <T size={28} display accessibilityRole="header">
+        {title}
+      </T>
       <T tone="muted">{line}</T>
     </View>
   );
 
   let body;
   if (step === 0) {
+    const heroTransforms = [
+      [{ rotate: "-4deg" }, { translateY: 8 }],
+      [{ translateY: -4 }],
+      [{ rotate: "4deg" }, { translateY: 8 }],
+    ];
     body = (
-      <View style={{ gap: 16, paddingTop: 24 }}>
-        <View className="flex-row" style={{ gap: 8 }}>
-          {["growth", "fitness", "creativity"].map((id) => (
-            <DomainArt key={id} domain={domainOf(p, id)} rounded={18} style={{ flex: 1, aspectRatio: 0.72 }} />
+      <View style={{ gap: 16, paddingTop: 28 }}>
+        <View className="flex-row items-center" style={{ gap: 10, paddingHorizontal: 4 }}>
+          {["growth", "fitness", "creativity"].map((id, i) => (
+            <DomainArt
+              key={id}
+              domain={domainOf(p, id)}
+              rounded={20}
+              style={{
+                flex: 1,
+                aspectRatio: 0.72,
+                transform: heroTransforms[i],
+                zIndex: i === 1 ? 2 : 1,
+              }}
+            />
           ))}
         </View>
-        <T size={34} display weight="700" style={{ marginTop: 16, letterSpacing: -1 }}>LifeMaxxing</T>
+        <T size={34} display weight="700" style={{ marginTop: 24, letterSpacing: -1 }}>
+          LifeMaxxing
+        </T>
         <T size={22}>Build a better life, one meaningful action at a time.</T>
-        <T tone="muted">Choose what you want to get better at. You get a short list for today, sized to the time you have, and room for rest.</T>
+        <T tone="muted">
+          Choose what you want to get better at. You get a short list for today, sized to the time you have, and room for rest.
+        </T>
       </View>
     );
   } else if (step === 1) {
@@ -121,23 +257,73 @@ export default function Onboarding() {
           {tiles.map((dom) => {
             const on = prefs.domains.includes(dom.id);
             return (
-              <Pressable key={dom.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={dom.name} onPress={() => toggleDomain(dom.id)} style={{ width: tile, gap: 6 }} className="active:opacity-70">
-                <View>
-                  <DomainArt domain={dom} rounded={18} style={{ width: tile, height: tile * 0.7, opacity: on ? 1 : 0.9 }} />
-                  <View style={{ position: "absolute", top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: on ? c.primary : "rgba(255,255,255,0.85)", borderWidth: on ? 0 : 1, borderColor: "rgba(0,0,0,0.25)", alignItems: "center", justifyContent: "center" }}>
-                    {on ? <SymbolView {...symbolProps("checkmark")} size={16} tintColor={c.primaryForeground} /> : null}
+              <Pressable
+                key={dom.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={dom.name}
+                onPress={() => toggleDomain(dom.id)}
+                style={({ pressed }) => ({
+                  width: tile,
+                  gap: 6,
+                  transform: [{ scale: pressed ? 0.96 : 1 }],
+                })}
+              >
+                <View
+                  style={{
+                    borderRadius: 20,
+                    padding: 2,
+                    borderWidth: 2,
+                    borderColor: on ? c.primary : "transparent",
+                  }}
+                >
+                  <DomainArt domain={dom} rounded={16} style={{ width: tile - 8, height: (tile - 8) * 0.7, opacity: on ? 1 : 0.85 }} />
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 10,
+                      right: 10,
+                      width: 26,
+                      height: 26,
+                      borderRadius: 13,
+                      backgroundColor: on ? c.primary : "rgba(255,255,255,0.85)",
+                      borderWidth: on ? 0 : 1,
+                      borderColor: "rgba(0,0,0,0.2)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {on ? <SymbolView {...symbolProps("checkmark")} size={14} tintColor={c.primaryForeground} /> : null}
                   </View>
                 </View>
-                <T size={15} weight={on ? "700" : "400"}>{dom.name}</T>
+                <T size={15} weight={on ? "700" : "400"}>
+                  {dom.name}
+                </T>
               </Pressable>
             );
           })}
         </View>
         <View className="mt-group" style={{ gap: 8 }}>
-          <T size={15} tone="muted">Something else? Name your own area.</T>
+          <T size={15} tone="muted">
+            Something else? Name your own area.
+          </T>
           <View className="flex-row items-center gap-stack">
-            <Input accessibilityLabel="Your own area" value={custom} onChangeText={setCustom} placeholder="Chess, gardening, my band" className="flex-1 bg-card" />
-            <Pressable accessibilityRole="button" disabled={!custom.trim()} onPress={() => { addCustomDomain(custom); setCustom(""); }} className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-60" style={{ opacity: custom.trim() ? 1 : 0.4 }}>
+            <Input
+              accessibilityLabel="Your own area"
+              value={custom}
+              onChangeText={setCustom}
+              onSubmitEditing={handleAddCustomDomain}
+              returnKeyType="done"
+              placeholder="Chess, gardening, my band"
+              className="flex-1 bg-card"
+            />
+            <Pressable
+              accessibilityRole="button"
+              disabled={!custom.trim()}
+              onPress={handleAddCustomDomain}
+              className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-60"
+              style={{ opacity: custom.trim() ? 1 : 0.4 }}
+            >
               <T weight="600">Add</T>
             </Pressable>
           </View>
@@ -148,25 +334,31 @@ export default function Onboarding() {
     body = (
       <View>
         {head("What matters most right now?", "Tap one for your main focus, then up to two more. Tap again to clear.")}
-        {prefs.domains.length ? (
-          <Group>
-            {prefs.domains.map((id) => {
-              const role = prefs.primary === id ? "Main focus" : prefs.secondary.includes(id) ? "Also important" : "";
-              return (
-                <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${domainOf(p, id).name}${role ? `, ${role}` : ""}`} onPress={() => setFocus(id)} className="min-h-[56px] flex-row items-center gap-item px-inset py-stack active:bg-secondary">
-                  <T style={{ flex: 1 }} weight={role ? "600" : "400"}>{domainOf(p, id).name}</T>
-                  {role ? (
-                    <View className={`rounded-full px-3 py-1 ${prefs.primary === id ? "bg-primary" : "bg-secondary"}`}>
-                      <T size={13} weight="600" tone={prefs.primary === id ? "onPrimary" : "default"}>{role}</T>
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </Group>
-        ) : (
-          <T tone="muted">You have not picked any areas yet. Go back to choose some, or carry on and pick later.</T>
-        )}
+        <Group>
+          {prefs.domains.map((id) => {
+            const role = prefs.primary === id ? "Main focus" : prefs.secondary.includes(id) ? "Also important" : "";
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityLabel={`${domainOf(p, id).name}${role ? `, ${role}` : ""}`}
+                onPress={() => setFocus(id)}
+                className="min-h-[56px] flex-row items-center gap-item px-inset py-stack active:bg-secondary"
+              >
+                <T style={{ flex: 1 }} weight={role ? "600" : "400"}>
+                  {domainOf(p, id).name}
+                </T>
+                {role ? (
+                  <View className={`rounded-full px-3 py-1 ${prefs.primary === id ? "bg-primary" : "bg-secondary"}`}>
+                    <T size={13} weight="600" tone={prefs.primary === id ? "onPrimary" : "default"}>
+                      {role}
+                    </T>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </Group>
       </View>
     );
   } else if (step === 3) {
@@ -177,10 +369,19 @@ export default function Onboarding() {
           {prefs.domains.map((id) => (
             <View key={id} style={{ gap: 8 }}>
               <T weight="600">{domainOf(p, id).name}</T>
-              <SegmentedControl options={levels.map((l) => ({ label: l === "new" ? "New to it" : l === "building" ? "Building" : "Experienced", value: l }))} value={prefs.levels[id] ?? "new"} onChange={(l) => setPrefs({ levels: { ...prefs.levels, [id]: l } })} />
+              <SegmentedControl
+                options={levels.map((l) => ({
+                  label: l === "new" ? "New to it" : l === "building" ? "Building" : "Experienced",
+                  value: l,
+                }))}
+                value={prefs.levels[id] ?? "new"}
+                onChange={(l) => {
+                  hapticSelect();
+                  setPrefs({ levels: { ...prefs.levels, [id]: l } });
+                }}
+              />
             </View>
           ))}
-          {!prefs.domains.length ? <T tone="muted">Nothing to set yet.</T> : null}
         </View>
       </View>
     );
@@ -190,18 +391,49 @@ export default function Onboarding() {
         {head("How much time is realistic?", "Be honest rather than ambitious. You can change this any day.")}
         <Group>
           <View style={{ padding: 16 }}>
-            <Slider label="Time each day" value={prefs.dailyMinutes} min={10} max={120} step={5} exact defaultValue={planDefaults.dailyMinutes} format={(v) => minutesText(v)} minLabel="10 min" maxLabel="2 h" onChange={(v) => setPrefs({ dailyMinutes: v })} />
+            <Slider
+              label="Time each day"
+              value={prefs.dailyMinutes}
+              min={10}
+              max={120}
+              step={5}
+              exact
+              defaultValue={planDefaults.dailyMinutes}
+              format={(v) => minutesText(v)}
+              minLabel="10 min"
+              maxLabel="2 h"
+              onChange={(v) => setPrefs({ dailyMinutes: v })}
+            />
           </View>
           <View style={{ padding: 16 }}>
-            <Slider label="Sessions each week" value={prefs.sessionsPerWeek} min={1} max={7} ticks defaultValue={planDefaults.sessionsPerWeek} format={(v) => `${v} ${v === 1 ? "session" : "sessions"}/week`} onChange={(v) => setPrefs({ sessionsPerWeek: v })} />
+            <Slider
+              label="Sessions each week"
+              value={prefs.sessionsPerWeek}
+              min={1}
+              max={7}
+              ticks
+              defaultValue={planDefaults.sessionsPerWeek}
+              format={(v) => `${v} ${v === 1 ? "session" : "sessions"}/week`}
+              onChange={(v) => setPrefs({ sessionsPerWeek: v })}
+            />
           </View>
           <View style={{ padding: 16 }}>
-            <Toggle label="It varies each week" detail="Suggestions stay short" value={prefs.varies} onChange={(v) => setPrefs({ varies: v, sessionMinutes: v ? 15 : planDefaults.sessionMinutes })} />
+            <Toggle
+              label="It varies each week"
+              detail="Suggestions stay short"
+              value={prefs.varies}
+              onChange={(v) => {
+                hapticSelect();
+                setPrefs({ varies: v, sessionMinutes: v ? 15 : planDefaults.sessionMinutes });
+              }}
+            />
           </View>
         </Group>
         {preview.length ? (
           <View className="mt-group">
-            <T size={15} tone="muted" style={{ marginBottom: 4 }}>A day at {minutesText(prefs.dailyMinutes)} could look like this</T>
+            <T size={15} tone="muted" style={{ marginBottom: 4 }}>
+              A day at {minutesText(prefs.dailyMinutes)} could look like this
+            </T>
             {preview.map((a, i) => (
               <View key={a.id}>
                 {i > 0 ? <View className="h-hairline bg-border" /> : null}
@@ -217,7 +449,9 @@ export default function Onboarding() {
       <View>
         {head("What motivates you?", "Pick any. This shapes which activities come first.")}
         <View className="flex-row flex-wrap gap-stack">
-          {motivations.map((m) => <Chip key={m.id} label={m.label} selected={prefs.motivations.includes(m.id)} onPress={() => toggle("motivations", m.id)} />)}
+          {motivations.map((m) => (
+            <Chip key={m.id} label={m.label} selected={prefs.motivations.includes(m.id)} onPress={() => toggle("motivations", m.id)} />
+          ))}
         </View>
       </View>
     );
@@ -227,12 +461,30 @@ export default function Onboarding() {
       <View>
         {head("What gets in the way?", "So suggestions can work around it.")}
         <View className="flex-row flex-wrap gap-stack">
-          {obstacles.map((m) => <Chip key={m.id} label={m.label} selected={prefs.obstacles.includes(m.id)} onPress={() => toggle("obstacles", m.id)} />)}
-          {extra.map((o) => <Chip key={o} label={o} selected onPress={() => toggle("obstacles", o)} />)}
+          {obstacles.map((m) => (
+            <Chip key={m.id} label={m.label} selected={prefs.obstacles.includes(m.id)} onPress={() => toggle("obstacles", m.id)} />
+          ))}
+          {extra.map((o) => (
+            <Chip key={o} label={o} selected onPress={() => toggle("obstacles", o)} />
+          ))}
         </View>
         <View className="mt-group flex-row items-center gap-stack">
-          <Input accessibilityLabel="Something else that gets in the way" value={other} onChangeText={setOther} placeholder="Something else" className="flex-1 bg-card" />
-          <Pressable accessibilityRole="button" disabled={!other.trim()} onPress={() => { toggle("obstacles", other.trim()); setOther(""); }} className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-60" style={{ opacity: other.trim() ? 1 : 0.4 }}>
+          <Input
+            accessibilityLabel="Something else that gets in the way"
+            value={other}
+            onChangeText={setOther}
+            onSubmitEditing={handleAddObstacle}
+            returnKeyType="done"
+            placeholder="Something else"
+            className="flex-1 bg-card"
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={!other.trim()}
+            onPress={handleAddObstacle}
+            className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-60"
+            style={{ opacity: other.trim() ? 1 : 0.4 }}
+          >
             <T weight="600">Add</T>
           </Pressable>
         </View>
@@ -241,38 +493,122 @@ export default function Onboarding() {
   } else {
     body = (
       <View>
-        {head("Make it yours", `From your choices, ${archetypes[prefs.archetype].name} looks like a good starting layout. It only decides what leads on Today.`)}
+        {head(
+          "Make it yours",
+          `From your choices, ${archetypes[prefs.archetype].name} looks like a good starting layout. It only decides what leads on Today.`
+        )}
         <View className="flex-row flex-wrap gap-stack">
           {archetypeOrder.map((id) => (
-            <Chip key={id} label={id === "mix" ? "Build my own mix" : archetypes[id].name.replace("The ", "")} selected={prefs.archetype === id} onPress={() => { setPicked(true); applyLayout(id); }} />
+            <Chip
+              key={id}
+              label={id === "mix" ? "Build my own mix" : archetypes[id].name.replace("The ", "")}
+              selected={prefs.archetype === id}
+              onPress={() => {
+                hapticSelect();
+                setPicked(true);
+                applyLayout(id);
+              }}
+            />
           ))}
         </View>
-        <T size={15} tone="muted" style={{ marginTop: 8 }}>{archetypes[prefs.archetype].line}</T>
+        <T size={15} tone="muted" style={{ marginTop: 8 }}>
+          {archetypes[prefs.archetype].line}
+        </T>
 
-        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>Theme</T>
+        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>
+          Theme
+        </T>
         <View className="flex-row flex-wrap gap-stack">
-          {themeOrder.map((id) => <Chip key={id} label={themes[id].name} selected={prefs.theme === id} onPress={() => setPrefs({ theme: id, accent: "theme" })} />)}
+          {themeOrder.map((id) => (
+            <Chip
+              key={id}
+              label={themes[id].name}
+              selected={prefs.theme === id}
+              onPress={() => {
+                hapticSelect();
+                setPrefs({ theme: id, accent: "theme" });
+              }}
+            />
+          ))}
         </View>
-        <T size={15} tone="muted" style={{ marginTop: 8 }}>{themes[prefs.theme].line}</T>
+        <T size={15} tone="muted" style={{ marginTop: 8 }}>
+          {themes[prefs.theme].line}
+        </T>
 
-        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>Appearance</T>
-        <SegmentedControl options={[{ label: "System", value: "system" }, { label: "Light", value: "light" }, { label: "Dark", value: "dark" }, { label: "Contrast", value: "contrast" }]} value={prefs.appearance} onChange={(v) => setPrefs({ appearance: v })} />
-        <View className="mt-inset">
-          <Group>
-            <View style={{ padding: 16 }}><Toggle label="Reduce motion" value={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} /></View>
-            <View style={{ padding: 16 }}><Toggle label="Larger text" value={prefs.largerText} onChange={(v) => setPrefs({ largerText: v })} /></View>
-            <View style={{ padding: 16 }}><Toggle label="Reduce transparency" value={prefs.reduceTransparency} onChange={(v) => setPrefs({ reduceTransparency: v })} /></View>
-            <View style={{ padding: 16 }}><Toggle label="Low clutter" value={prefs.lowClutter} onChange={(v) => setPrefs({ lowClutter: v })} /></View>
-          </Group>
-        </View>
+        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>
+          Appearance
+        </T>
+        <SegmentedControl
+          options={[
+            { label: "System", value: "system" },
+            { label: "Light", value: "light" },
+            { label: "Dark", value: "dark" },
+            { label: "Contrast", value: "contrast" },
+          ]}
+          value={prefs.appearance}
+          onChange={(v) => {
+            hapticSelect();
+            setPrefs({ appearance: v });
+          }}
+        />
 
-        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>About you</T>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showA11y }}
+          onPress={() => {
+            hapticSelect();
+            setShowA11y((v) => !v);
+          }}
+          className="mt-inset min-h-[44px] flex-row items-center justify-between rounded-control bg-secondary px-inset active:opacity-70"
+        >
+          <T size={15} weight="600">
+            Display & accessibility
+          </T>
+          <T size={14} tone="muted">
+            {showA11y ? "Hide" : "Show"}
+          </T>
+        </Pressable>
+
+        {showA11y ? (
+          <View className="mt-stack">
+            <Group>
+              <View style={{ padding: 16 }}>
+                <Toggle label="Reduce motion" value={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} />
+              </View>
+              <View style={{ padding: 16 }}>
+                <Toggle label="Larger text" value={prefs.largerText} onChange={(v) => setPrefs({ largerText: v })} />
+              </View>
+              <View style={{ padding: 16 }}>
+                <Toggle label="Reduce transparency" value={prefs.reduceTransparency} onChange={(v) => setPrefs({ reduceTransparency: v })} />
+              </View>
+              <View style={{ padding: 16 }}>
+                <Toggle label="Low clutter" value={prefs.lowClutter} onChange={(v) => setPrefs({ lowClutter: v })} />
+              </View>
+            </Group>
+          </View>
+        ) : null}
+
+        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>
+          About you
+        </T>
         <View style={{ gap: 16 }}>
           <Field label="What should we call you? Optional." value={prefs.name} onChangeText={(t) => setPrefs({ name: t })} placeholder="First name" />
           <View style={{ gap: 6 }}>
-            <T size={15} tone="muted">Age band, optional. Only used to keep suggestions age-appropriate.</T>
+            <T size={15} tone="muted">
+              Age band, optional. Only used to keep suggestions age-appropriate.
+            </T>
             <View className="flex-row flex-wrap gap-stack">
-              {ages.map((a) => <Chip key={a.value} label={a.label} selected={prefs.ageBand === a.value} onPress={() => setPrefs({ ageBand: prefs.ageBand === a.value ? "" : a.value })} />)}
+              {ages.map((a) => (
+                <Chip
+                  key={a.value}
+                  label={a.label}
+                  selected={prefs.ageBand === a.value}
+                  onPress={() => {
+                    hapticSelect();
+                    setPrefs({ ageBand: prefs.ageBand === a.value ? "" : a.value });
+                  }}
+                />
+              ))}
             </View>
           </View>
         </View>
@@ -284,32 +620,66 @@ export default function Onboarding() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
         <View className="min-h-[44px] flex-row items-center gap-item">
-          <View accessibilityRole="progressbar" accessibilityLabel={`Step ${step + 1} of ${STEPS}`} accessibilityValue={{ min: 1, max: STEPS, now: step + 1 }} className="flex-1 flex-row" style={{ gap: 4 }}>
+          <View
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Step ${step + 1} of ${STEPS}`}
+            accessibilityValue={{ min: 1, max: STEPS, now: step + 1 }}
+            className="flex-1 flex-row"
+            style={{ gap: 4 }}
+          >
             {Array.from({ length: STEPS }, (_, i) => (
               <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.primary : c.secondary }} />
             ))}
           </View>
           <Pressable accessibilityRole="button" onPress={leave} hitSlop={8} className="min-h-[44px] justify-center active:opacity-60">
-            <T size={15} tone="primary">{state.onboarded ? "Close" : prefs.domains.length ? "Finish later" : "Look around first"}</T>
+            <T size={15} tone="primary">
+              {state.onboarded ? "Close" : prefs.domains.length ? "Finish later" : "Look around first"}
+            </T>
           </Pressable>
         </View>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 120 }]}>
-        {body}
+
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 120 }]}
+      >
+        <Animated.View style={{ opacity: fade, transform: [{ translateX: slide }] }}>{body}</Animated.View>
       </ScrollView>
-      <Glass style={{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 12, borderRadius: 28, padding: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
+
+      <Glass
+        style={{
+          position: "absolute",
+          left: 12,
+          right: 12,
+          bottom: insets.bottom + 12,
+          borderRadius: 28,
+          padding: 8,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+        }}
+      >
         {step > 0 ? (
-          <Pressable accessibilityRole="button" onPress={() => setStep(step - 1)} className="min-h-[52px] justify-center px-inset active:opacity-60">
+          <Pressable accessibilityRole="button" onPress={() => go(step - 1)} className="min-h-[52px] justify-center px-inset active:opacity-60">
             <T weight="600">Back</T>
           </Pressable>
         ) : null}
         {step > 0 && step < STEPS - 1 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Skip this question" onPress={() => go(step + 1)} className="min-h-[52px] justify-center px-item active:opacity-60">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Skip this question"
+            onPress={() => go(step + 1)}
+            className="min-h-[52px] justify-center px-item active:opacity-60"
+          >
             <T tone="muted">Skip</T>
           </Pressable>
         ) : null}
         <View style={{ flex: 1 }}>
-          <PrimaryButton label={step === 0 ? "Get started" : step === STEPS - 1 ? "Open my Today" : "Continue"} onPress={() => go(step + 1)} />
+          <PrimaryButton
+            label={step === 0 ? "Get started" : step === STEPS - 1 ? "Open my Today" : "Continue"}
+            onPress={() => go(step + 1)}
+          />
         </View>
       </Glass>
     </KeyboardAvoidingView>
