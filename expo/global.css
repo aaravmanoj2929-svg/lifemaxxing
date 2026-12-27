@@ -2,46 +2,175 @@
 @tailwind components;
 @tailwind utilities;
 
-/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. These are the Daylight theme;
-   the person's chosen theme replaces them at runtime from lib/themes.ts. */
 @layer base {
   :root {
     --background: 247 241 230;
     --foreground: 42 37 34;
     --card: 255 250 242;
+    --card-elevated: 255 253 248;
     --card-foreground: 42 37 34;
-    --primary: 147 67 19;
-    --primary-foreground: 255 255 255;
     --secondary: 239 229 211;
     --secondary-foreground: 42 37 34;
-    --muted: 239 229 211;
+    --muted: 243 235 222;
     --muted-foreground: 107 95 84;
+    --input: 232 221 202;
+
+    --primary: 147 67 19;
+    --primary-soft: 186 98 42;
+    --primary-deep: 112 48 11;
+    --primary-foreground: 255 255 255;
+
+    --border: 228 216 196;
+    --border-strong: 204 189 165;
+    --highlight: 255 255 255;
+    --ring: 147 67 19;
+    --glass: 255 250 242;
+    --glass-border: 214 199 177;
+    --shadow: 42 37 34;
+
+    --success: 58 115 74;
+    --success-foreground: 255 255 255;
+    --warning: 184 114 20;
+    --warning-foreground: 255 255 255;
     --destructive: 179 38 26;
     --destructive-foreground: 255 255 255;
-    --border: 228 216 196;
-    --input: 239 229 211;
+
+    --radius-control: 14px;
+    --radius-card: 20px;
+    --radius-dock: 28px;
+    --radius-sheet: 32px;
+    --radius-pill: 9999px;
   }
 
   .dark:root {
     --background: 25 21 19;
     --foreground: 243 234 221;
     --card: 36 30 27;
+    --card-elevated: 46 39 35;
     --card-foreground: 243 234 221;
-    --primary: 240 163 90;
-    --primary-foreground: 43 21 5;
     --secondary: 48 39 35;
     --secondary-foreground: 243 234 221;
-    --muted: 48 39 35;
+    --muted: 39 32 29;
     --muted-foreground: 184 169 153;
+    --input: 19 15 13;
+
+    --primary: 240 163 90;
+    --primary-soft: 252 194 128;
+    --primary-deep: 196 106 41;
+    --primary-foreground: 43 21 5;
+
+    --border: 58 48 42;
+    --border-strong: 84 70 62;
+    --highlight: 255 245 232;
+    --ring: 240 163 90;
+    --glass: 34 28 25;
+    --glass-border: 255 245 232;
+    --shadow: 0 0 0;
+
+    --success: 118 194 136;
+    --success-foreground: 14 33 19;
+    --warning: 244 185 84;
+    --warning-foreground: 43 27 4;
     --destructive: 255 132 116;
     --destructive-foreground: 32 3 0;
-    --border: 58 48 42;
-    --input: 48 39 35;
+  }
+
+  .contrast:root {
+    --background: 255 253 249;
+    --foreground: 18 15 13;
+    --card: 255 255 255;
+    --card-elevated: 255 255 255;
+    --card-foreground: 18 15 13;
+    --secondary: 235 225 210;
+    --secondary-foreground: 18 15 13;
+    --muted: 242 235 225;
+    --muted-foreground: 64 56 49;
+    --input: 255 255 255;
+
+    --primary: 115 44 6;
+    --primary-soft: 147 67 19;
+    --primary-deep: 88 32 4;
+    --primary-foreground: 255 255 255;
+
+    --border: 120 107 94;
+    --border-strong: 42 37 34;
+    --glass: 255 255 255;
+    --glass-border: 42 37 34;
+    --ring: 115 44 6;
+
+    --success: 28 92 48;
+    --warning: 145 84 6;
+    --destructive: 158 20 12;
+  }
+
+  .dark.contrast:root {
+    --background: 10 8 7;
+    --foreground: 255 251 245;
+    --card: 22 18 16;
+    --card-elevated: 32 27 24;
+    --card-foreground: 255 251 245;
+    --secondary: 40 34 30;
+    --secondary-foreground: 255 251 245;
+    --muted: 28 23 20;
+    --muted-foreground: 222 210 197;
+    --input: 16 13 11;
+
+    --primary: 255 184 108;
+    --primary-soft: 255 210 153;
+    --primary-deep: 224 126 52;
+    --primary-foreground: 23 10 2;
+
+    --border: 148 134 122;
+    --border-strong: 243 234 221;
+    --glass: 22 18 16;
+    --glass-border: 243 234 221;
+    --ring: 255 184 108;
+
+    --success: 142 224 160;
+    --warning: 255 204 102;
+    --destructive: 255 153 140;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 }
 
-/* react-native-web lets Text flex-shrink (native Yoga does not), so a one-line
-   tab label in the fixed-height tab item gets squeezed and clips its glyphs. */
+@layer components {
+  .bg-primary-gradient {
+    background-image: linear-gradient(
+      135deg,
+      rgb(var(--primary-soft)) 0%,
+      rgb(var(--primary)) 55%,
+      rgb(var(--primary-deep)) 100%
+    );
+  }
+
+  .surface-glass {
+    background-color: rgb(var(--glass) / 0.82);
+    border-width: 1px;
+    border-color: rgb(var(--glass-border) / 0.22);
+  }
+
+  .dark .surface-glass {
+    background-color: rgb(var(--glass) / 0.76);
+    border-color: rgb(var(--glass-border) / 0.12);
+  }
+
+  .reduce-transparency .surface-glass {
+    background-color: rgb(var(--card-elevated));
+    border-color: rgb(var(--border-strong));
+  }
+}
+
+@layer utilities {
+  .numeric-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 [role="tablist"] [role="tab"] > div[dir] {
   flex-shrink: 0;
 }
