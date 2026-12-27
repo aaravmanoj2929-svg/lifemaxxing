@@ -1,5 +1,3 @@
-import { Platform } from "react-native";
-
 import type { AccentId, Appearance, ArchetypeId, ThemeId } from "./types";
 
 export type Tokens = {
@@ -21,16 +19,28 @@ export type Tokens = {
 
 export type WeekStyle = "bars" | "ring" | "mosaic" | "steps" | "stones";
 
+export type Faces = {
+  /** Headings, greetings and display figures. */
+  title: string;
+  /** Running serif text: reflections, journal lines. */
+  text: string;
+  italic: string;
+  strong: string;
+};
+
 type ThemeDef = {
   name: string;
   line: string;
   light: Tokens;
   dark: Tokens;
-  face: "system" | "serif" | "rounded";
-  titleWeight: "300" | "500" | "600" | "700" | "800";
+  fonts: Faces;
   week: WeekStyle;
-  /** Section titles set in small capitals with tracking, as a printed page or a score sheet would. */
+  /** Section titles set in small sans capitals with tracking, as a printed page or a score sheet would. */
   caps: boolean;
+  /** The full-screen gradient behind a screen, top to bottom: a cool sky settling into a warm ground. */
+  wash: { light: [string, string, string]; dark: [string, string, string] };
+  /** A soft warm light from the top corner, laid over the wash. */
+  glow: { light: string; dark: string };
 };
 
 const mk = (
@@ -54,80 +64,95 @@ const mk = (
   secondaryForeground: foreground,
   muted: secondary,
   mutedForeground,
-  destructive: dark ? "#ff6b5e" : "#c4261a",
+  destructive: dark ? "#ff8474" : "#b3261a",
   destructiveForeground: dark ? "#200300" : "#ffffff",
   border,
   input: secondary,
 });
 
-// One idea: the control layer is the same quiet glass everywhere; the ground, the lettering and the way a week is drawn belong to the person.
+const newsreader = (title: string): Faces => ({
+  title,
+  text: "Newsreader_400Regular",
+  italic: "Newsreader_400Regular_Italic",
+  strong: "Newsreader_600SemiBold",
+});
+const lora = (title: string): Faces => ({ title, text: "Lora_400Regular", italic: "Lora_400Regular_Italic", strong: "Lora_600SemiBold" });
+
+// One idea: a warm journal. Milky paper, pastel black ink and ginger, under a sky that cools at the top and warms
+// toward the ground. Each theme keeps its own accent, serif voice and way of drawing a week.
 export const themes: Record<ThemeId, ThemeDef> = {
   universal: {
     name: "Daylight",
-    line: "Neutral ground, ink for actions, colour left to the pictures.",
-    light: mk("#f6f6f7", "#ffffff", "#0b0b0c", "#111113", "#ffffff", "#ebebed", "#5e5e63", "#e3e3e6", false),
-    dark: mk("#000000", "#161618", "#f5f5f7", "#f5f5f7", "#000000", "#232326", "#a1a1a8", "#2c2c30", true),
-    face: "system",
-    titleWeight: "700",
+    line: "Milky paper, pastel black and ginger. The house style.",
+    light: mk("#f7f1e6", "#fffaf2", "#2a2522", "#934313", "#ffffff", "#efe5d3", "#6b5f54", "#e4d8c4", false),
+    dark: mk("#191513", "#241e1b", "#f3eadd", "#f0a35a", "#2b1505", "#302723", "#b8a999", "#3a302a", true),
+    fonts: newsreader("Newsreader_500Medium"),
     week: "bars",
     caps: false,
+    wash: { light: ["#e8ecee", "#f7f1e6", "#f6dfc6"], dark: ["#1c1a22", "#191513", "#33200f"] },
+    glow: { light: "#f0c49a", dark: "#5a3018" },
   },
   editorial: {
     name: "Editorial",
-    line: "Warm paper, ink and cobalt. Serif titles and ruled progress.",
-    light: mk("#f4efe6", "#fbf8f2", "#1b1a17", "#1f3fa6", "#ffffff", "#e9e2d5", "#5f5a50", "#ddd5c6", false),
-    dark: mk("#151412", "#1f1d1a", "#efe9dd", "#8fa6f2", "#0d1433", "#2a2723", "#a8a193", "#36322c", true),
-    face: "serif",
-    titleWeight: "600",
+    line: "Warm newsprint and cobalt. Tall display serif and ruled progress.",
+    light: mk("#f3ecdf", "#fbf6ec", "#1f1c18", "#2a479e", "#ffffff", "#e8dfcd", "#62594c", "#dcd1bc", false),
+    dark: mk("#151412", "#201d19", "#efe7d8", "#9db0f0", "#0d1433", "#2c2823", "#ada392", "#39332b", true),
+    fonts: { ...newsreader("InstrumentSerif_400Regular"), italic: "InstrumentSerif_400Regular_Italic" },
     week: "bars",
     caps: true,
+    wash: { light: ["#e4e8ef", "#f3ecdf", "#f1dcc2"], dark: ["#15161d", "#151412", "#2c2015"] },
+    glow: { light: "#e9c9a2", dark: "#3d2c4a" },
   },
   performance: {
     name: "Performance",
-    line: "Graphite and amber. Heavy numerals and a ring for the week.",
-    light: mk("#edeeec", "#ffffff", "#111312", "#a84e00", "#ffffff", "#e0e2df", "#575b58", "#d6d8d4", false),
-    dark: mk("#0e100f", "#191c1a", "#f2f4f0", "#ffb340", "#1f1200", "#242826", "#a3a8a3", "#2e3330", true),
-    face: "system",
-    titleWeight: "800",
+    line: "Warm graphite and amber. Heavy serif numerals and a ring for the week.",
+    light: mk("#efe9df", "#fbf7f0", "#1c1a17", "#874003", "#ffffff", "#e3dbcd", "#5c554b", "#d8cfbf", false),
+    dark: mk("#12100e", "#1d1a17", "#f4efe6", "#ffb340", "#1f1200", "#292521", "#aaa296", "#353029", true),
+    fonts: newsreader("Newsreader_700Bold"),
     week: "ring",
     caps: true,
+    wash: { light: ["#e4e6e4", "#efe9df", "#f3d9b4"], dark: ["#141518", "#12100e", "#33230a"] },
+    glow: { light: "#f2c078", dark: "#6b4208" },
   },
   studio: {
     name: "Studio",
-    line: "Gallery white and vermilion. Light titles and a mosaic week.",
-    light: mk("#faf9f7", "#ffffff", "#1a1817", "#c8371b", "#ffffff", "#efece8", "#625c57", "#e4e0da", false),
-    dark: mk("#121110", "#1c1a19", "#f3efea", "#ff7a5c", "#2a0a02", "#282523", "#aaa29b", "#35312e", true),
-    face: "system",
-    titleWeight: "300",
+    line: "Gallery white and vermilion. Light serif titles and a mosaic week.",
+    light: mk("#fbf7f1", "#ffffff", "#231f1c", "#a83016", "#ffffff", "#f1eae0", "#665d55", "#e7dfd3", false),
+    dark: mk("#161211", "#211b19", "#f5ede6", "#ff8163", "#2a0a02", "#2d2623", "#b0a59c", "#3a312d", true),
+    fonts: newsreader("Newsreader_300Light"),
     week: "mosaic",
     caps: false,
+    wash: { light: ["#f0edf1", "#fbf7f1", "#f9ddd0"], dark: ["#1c151c", "#161211", "#361810"] },
+    glow: { light: "#f6c3ae", dark: "#5c2418" },
   },
   architect: {
     name: "Architect",
-    line: "Slate and muted blue. A crisp grid and stepped milestones.",
-    light: mk("#eef1f4", "#ffffff", "#121a24", "#2f5d8c", "#ffffff", "#e0e5eb", "#51606f", "#d5dce4", false),
-    dark: mk("#0d1218", "#161d26", "#e8eef5", "#8db8e8", "#0a1a2b", "#1f2833", "#9aa8b8", "#2a3542", true),
-    face: "system",
-    titleWeight: "600",
+    line: "Dusk slate over sand. A sturdy serif and stepped milestones.",
+    light: mk("#f1ede8", "#fbf9f5", "#1e2229", "#3b5a80", "#ffffff", "#e4dfd7", "#575a61", "#d9d3c9", false),
+    dark: mk("#14151a", "#1d1f26", "#ebe9e6", "#9dbde6", "#0a1a2b", "#272a33", "#a5a8b0", "#343843", true),
+    fonts: lora("Lora_600SemiBold"),
     week: "steps",
     caps: true,
+    wash: { light: ["#e1e8f0", "#f1ede8", "#efdccb"], dark: ["#121722", "#14151a", "#2b2020"] },
+    glow: { light: "#ecc9ae", dark: "#3f2d3c" },
   },
   nature: {
     name: "Nature",
-    line: "Mineral greys, sage and rounded letters. The week as stones.",
-    light: mk("#f1f3ef", "#fbfcfa", "#18201b", "#3e6b57", "#ffffff", "#e2e7e0", "#55625a", "#d6ddd4", false),
-    dark: mk("#0f1512", "#18201c", "#e9f0ea", "#9ccfb4", "#0c2318", "#212b25", "#9daaa1", "#2c3830", true),
-    face: "rounded",
-    titleWeight: "600",
+    line: "Sage, oat and morning light. A soft serif and the week as stones.",
+    light: mk("#f2f0e6", "#fbfaf3", "#1e221c", "#44694f", "#ffffff", "#e5e3d4", "#596053", "#d9d7c5", false),
+    dark: mk("#131612", "#1c201b", "#ebefe4", "#a3cfae", "#0c2318", "#262b24", "#a3aa9c", "#31382f", true),
+    fonts: lora("Lora_500Medium"),
     week: "stones",
     caps: false,
+    wash: { light: ["#e1ebe5", "#f2f0e6", "#f1e2c2"], dark: ["#101813", "#131612", "#2a2413"] },
+    glow: { light: "#ecd49c", dark: "#4a3a14" },
   },
 };
 
 export const themeOrder: ThemeId[] = ["universal", "editorial", "performance", "studio", "architect", "nature"];
 
 export const accents: Record<Exclude<AccentId, "theme">, { name: string; light: [string, string]; dark: [string, string] }> = {
-  ink: { name: "Ink", light: ["#111113", "#ffffff"], dark: ["#f5f5f7", "#000000"] },
+  ink: { name: "Ink", light: ["#2a2522", "#ffffff"], dark: ["#f3eadd", "#191513"] },
   cobalt: { name: "Cobalt", light: ["#1f3fa6", "#ffffff"], dark: ["#8fa6f2", "#0d1433"] },
   amber: { name: "Amber", light: ["#a84e00", "#ffffff"], dark: ["#ffb340", "#1f1200"] },
   sage: { name: "Sage", light: ["#3e6b57", "#ffffff"], dark: ["#9ccfb4", "#0c2318"] },
@@ -176,12 +201,16 @@ export function tokenVars(t: Tokens): Record<string, string> {
   };
 }
 
-/** The system's own voices; Android has no rounded design, so it keeps its plain face there. */
-export function faceFamily(face: ThemeDef["face"]): string | undefined {
-  if (face === "serif") return Platform.select({ ios: "ui-serif", android: "serif", default: "ui-serif, 'New York', Georgia, serif" });
-  if (face === "rounded")
-    return Platform.select({ ios: "ui-rounded", android: undefined, default: "ui-rounded, 'SF Pro Rounded', system-ui, sans-serif" });
-  return undefined;
+export type Wash = { colors: [string, string, string]; glow: string; flat: boolean };
+
+/** The gradient behind a screen. High Contrast flattens it to the plain ground. */
+export function resolveWash(cfg: ThemeConfig, scheme: "light" | "dark"): Wash {
+  if (cfg.appearance === "contrast") {
+    const bg = resolveTokens(cfg, scheme).background;
+    return { colors: [bg, bg, bg], glow: bg, flat: true };
+  }
+  const def = themes[cfg.theme];
+  return { colors: def.wash[scheme], glow: def.glow[scheme], flat: false };
 }
 
 export const archetypes: Record<ArchetypeId, { name: string; line: string; theme: ThemeId; special: string }> = {

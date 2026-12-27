@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { type ColorValue, DynamicColorIOS, Platform, StyleSheet } from "react-native";
 
 import { useProfile } from "./store";
-import { faceFamily, resolveTokens, themes, type ThemeConfig, type Tokens } from "./themes";
+import { resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
 
 export { innerRadius, radius } from "./radius";
 
@@ -29,7 +29,13 @@ export function useThemeConfig(): ThemeConfig {
 /** The chosen theme's lettering and the way it draws a week. */
 export function useThemeStyle() {
   const def = themes[useThemeConfig().theme];
-  return { family: faceFamily(def.face), titleWeight: def.titleWeight, week: def.week, caps: def.caps, face: def.face };
+  return { fonts: def.fonts, family: def.fonts.title, week: def.week, caps: def.caps };
+}
+/** The cool-to-warm gradient behind the current screen, for the theme and appearance in use. */
+export function useWash(): Wash {
+  const cfg = useThemeConfig();
+  const scheme = useAppColorScheme();
+  return useMemo(() => resolveWash(cfg, scheme), [cfg, scheme]);
 }
 
 // NativeWind's store is what `dark:` utilities read, so hook colors and utilities cannot disagree.

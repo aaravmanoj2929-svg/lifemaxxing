@@ -106,6 +106,17 @@ export type Review = {
   summary: string;
 };
 
+export type StampKind = "full" | "quiet" | "rest";
+/** A keepsake for one closed day. What was done that day is read from the completions, never copied here. */
+export type Stamp = {
+  id: string;
+  date: string;
+  kind: StampKind;
+  signoff: string;
+  reflection?: string;
+  at: number;
+};
+
 export type Profile = {
   id: string;
   sample: boolean;
@@ -122,6 +133,7 @@ export type Profile = {
   custom: Activity[];
   customDomains: { id: string; name: string }[];
   reviews: Review[];
+  stamps: Stamp[];
   session: { activityId: string; startedAt: number } | null;
 };
 
