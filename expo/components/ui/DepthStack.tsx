@@ -81,7 +81,7 @@ export function DepthStack<T>({
   onOpen,
   accessibilityLabel,
   describe,
-  corner = themeRadius.control,
+  corner = themeRadius.card,
   inset = space.margin,
   ref,
 }: DepthStackProps<T>) {
@@ -186,8 +186,8 @@ export function DepthStack<T>({
   const current = data[front];
   const tone =
     scheme === "dark"
-      ? { shade: 1.6, edge: "rgba(255,255,255,0.16)", lift: 0.5 }
-      : { shade: 1, edge: "rgba(0,0,0,0.10)", lift: 0.16 };
+      ? { shade: 1.6, edge: "rgba(217, 132, 82, 0.22)", lift: 0.5, ground: "#161311" }
+      : { shade: 1, edge: "rgba(20, 17, 15, 0.10)", lift: 0.16, ground: colors.muted };
 
   return (
     <View
@@ -265,7 +265,7 @@ export function DepthStack<T>({
                 maxFall={renderCaption && vertical ? space.inset + ((1 - LEAVE_SCALE) * cardHeight) / 2 : undefined}
                 edge={tone.edge}
                 lift={tone.lift}
-                ground={colors.muted}
+                ground={tone.ground}
                 onOpen={onOpen ? () => onOpen(item, k) : undefined}
                 detail={renderDetail?.(item, k)}
               >
@@ -491,7 +491,7 @@ function DepthCard({
           )}
           <Animated.View
             pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: "#000", opacity: motion.shade }]}
+            style={[StyleSheet.absoluteFill, { backgroundColor: "#0D0907", opacity: motion.shade }]}
           />
         </View>
         <View
