@@ -1,20 +1,27 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { Animated, BackHandler, KeyboardAvoidingView, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import Reanimated, { Extrapolation, interpolate, type SharedValue, useAnimatedRef, useAnimatedStyle, useScrollOffset } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Glass } from "@/components/Glass";
+import { GoogleButton } from "@/components/GoogleButton";
 import { SegmentedControl, Toggle } from "@/components/native";
 import { Chip, DomainArt, Group, PrimaryButton } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
+import { Plain, Reveal, RevealEach, RevealScope } from "@/components/Reveal";
 import { Field } from "@/components/Screen";
 import { Slider } from "@/components/Slider";
 import { T } from "@/components/T";
+import { Wash } from "@/components/Wash";
 import { Input } from "@/components/ui/Input";
+import { signInWithGoogle, useAccount } from "@/lib/auth";
 import { domains as allDomains } from "@/lib/domains";
 import { buildPlan } from "@/lib/engine";
+import { useReduceMotion } from "@/lib/motion";
 import { readable, useColumns } from "@/lib/layout";
 import { ctxFor, defaultModules, planDefaults } from "@/lib/samples";
 import {
@@ -30,7 +37,7 @@ import {
   useToday,
 } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
-import { useThemeColors } from "@/lib/theme";
+import { useBurnt, useThemeColors, useWash } from "@/lib/theme";
 import { archetypeOrder, archetypes, suggestArchetype, themeOrder, themes } from "@/lib/themes";
 import type { ArchetypeId, Level, Prefs } from "@/lib/types";
 import { minutesText, motivations, obstacles } from "@/lib/words";
@@ -54,6 +61,27 @@ const hapticSuccess = () => {
   if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 };
 
+const heroTilt = [-4, 0, 4];
+
+/** One of the three welcome pictures: as the page scrolls they fan apart, drift at their own pace and settle back. */
+function HeroCard({ index, offset, still, children }: { index: number; offset: SharedValue<number>; still: boolean; children: ReactNode }) {
+  const side = index - 1;
+  const moving = useAnimatedStyle(() => {
+    const y = still ? 0 : offset.value;
+    const p = interpolate(y, [0, 260], [0, 1], Extrapolation.CLAMP);
+    return {
+      opacity: 1 - p * 0.35,
+      transform: [
+        { translateY: (side === 0 ? -4 : 8) + y * (side === 0 ? 0.28 : 0.12) },
+        { translateX: side * p * 14 },
+        { rotate: `${heroTilt[index] * (1 + p * 1.6)}deg` },
+        { scale: 1 - p * 0.08 },
+      ],
+    };
+  });
+  return <Reanimated.View style={[{ flex: 1, zIndex: side === 0 ? 2 : 1 }, moving]}>{children}</Reanimated.View>;
+}
+
 export default function Onboarding() {
   const state = useAppState();
   const p = useProfile();
@@ -68,7 +96,16 @@ export default function Onboarding() {
   const [picked, setPicked] = useState(false);
   const [showA11y, setShowA11y] = useState(false);
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Reanimated.ScrollView>();
+  const offset = useScrollOffset(scrollRef);
+  const still = useReduceMotion();
+  const burnt = useBurnt();
+  const wash = useWash();
+  const account = useAccount();
+  const { height: viewport } = useWindowDimensions();
+  const [gridY, setGridY] = useState(0);
+  const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const dirRef = useRef(1);
   const fade = useRef(new Animated.Value(1)).current;
   const slide = useRef(new Animated.Value(0)).current;
@@ -93,7 +130,7 @@ export default function Onboarding() {
       Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }),
       Animated.timing(slide, { toValue: 0, duration: 220, useNativeDriver: true }),
     ]).start();
-  }, [step, prefs.reduceMotion, fade, slide]);
+  }, [step, prefs.reduceMotion, fade, slide, scrollRef]);
 
   const applyLayout = useCallback(
     (a: ArchetypeId) => setPrefs({ archetype: a, theme: archetypes[a].theme, accent: "theme", modules: defaultModules(a) }),
@@ -208,66 +245,122 @@ export default function Onboarding() {
 
   const head = (title: string, line: string) => (
     <View style={{ gap: 6, marginBottom: 20 }}>
-      <T size={28} display accessibilityRole="header">
+      <T size={30} display style={{ color: burnt }} accessibilityRole="header">
         {title}
       </T>
       <T tone="muted">{line}</T>
     </View>
   );
 
+  const top = insets.top + 8 + 44 + 20;
+
   let body;
   if (step === 0) {
-    const heroTransforms = [
-      [{ rotate: "-4deg" }, { translateY: 8 }],
-      [{ translateY: -4 }],
-      [{ rotate: "4deg" }, { translateY: 8 }],
-    ];
+    // Called straight from the tap, so Quick view may open Google's window.
+    const google = () => {
+      setAuthError("");
+      setAuthBusy(true);
+      signInWithGoogle()
+        .then(setAuthError)
+        .catch(() => setAuthError("Google sign-in did not finish. Try again."))
+        .finally(() => setAuthBusy(false));
+    };
     body = (
-      <View style={{ gap: 16, paddingTop: 28 }}>
-        <View className="flex-row items-center" style={{ gap: 10, paddingHorizontal: 4 }}>
-          {["growth", "fitness", "creativity"].map((id, i) => (
-            <DomainArt
-              key={id}
-              domain={domainOf(p, id)}
-              rounded={20}
-              style={{
-                flex: 1,
-                aspectRatio: 0.72,
-                transform: heroTransforms[i],
-                zIndex: i === 1 ? 2 : 1,
-              }}
-            />
-          ))}
-        </View>
-        <T size={34} display weight="700" style={{ marginTop: 24, letterSpacing: -1 }}>
+      <RevealEach style={{ gap: 16, paddingTop: 12 }}>
+        <Plain>
+          <View className="flex-row items-center" style={{ gap: 10, paddingHorizontal: 4 }}>
+            {["growth", "fitness", "creativity"].map((id, i) => (
+              <HeroCard key={id} index={i} offset={offset} still={still}>
+                <DomainArt domain={domainOf(p, id)} rounded={20} style={{ aspectRatio: 0.72 }} />
+              </HeroCard>
+            ))}
+          </View>
+        </Plain>
+        <T size={40} display style={{ marginTop: 24, letterSpacing: -1, color: burnt }} accessibilityRole="header">
           LifeMaxxing
         </T>
-        <T size={22}>Build a better life, one meaningful action at a time.</T>
+        <T size={22} serif italic>
+          Build a better life, one meaningful action at a time.
+        </T>
         <T tone="muted">
           Choose what you want to get better at. You get a short list for today, sized to the time you have, and room for rest.
         </T>
-      </View>
+        <View className="rounded-card bg-card p-inset" style={{ gap: 12, marginTop: 12 }}>
+          {account.status === "signedIn" ? (
+            <>
+              <T size={20} display style={{ color: burnt }}>
+                You are signed in
+              </T>
+              <T size={15} tone="muted">
+                {account.email || "Your account"}
+              </T>
+            </>
+          ) : (
+            <>
+              <T size={20} display style={{ color: burnt }}>
+                Sign in, if you like
+              </T>
+              <T size={15} tone="muted">
+                Optional. Your plan and progress stay on this phone either way.
+              </T>
+              <GoogleButton onPress={google} disabled={authBusy} />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push("/sign-in")}
+                className="min-h-[52px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
+              >
+                <T size={15} weight="600">
+                  Continue with email
+                </T>
+              </Pressable>
+              {authError ? (
+                <T size={15} tone="destructive">
+                  {authError}
+                </T>
+              ) : null}
+            </>
+          )}
+        </View>
+        <T size={20} display style={{ marginTop: 20, color: burnt }}>
+          How a day goes
+        </T>
+        {[
+          ["Pick what matters", "Fifteen areas, from study to sleep. Choose a few, or name your own."],
+          ["Get a short list", "A handful of small actions that fit the minutes you actually have."],
+          ["Rest counts", "A lighter day or a day off keeps your rhythm. Nothing resets."],
+        ].map(([title, line], i) => (
+          <View key={title} className="flex-row" style={{ gap: 14 }}>
+            <T size={28} display style={{ color: burnt, width: 28 }}>
+              {String(i + 1)}
+            </T>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T weight="600">{title}</T>
+              <T size={15} tone="muted">
+                {line}
+              </T>
+            </View>
+          </View>
+        ))}
+      </RevealEach>
     );
   } else if (step === 1) {
     const tiles = [...allDomains, ...p.customDomains.map((x) => domainOf(p, x.id))];
     body = (
-      <View>
+      <RevealEach>
         {head("What would you like to improve?", "Pick any that matter to you. None are required, and you can change them later.")}
-        <View className="flex-row flex-wrap" style={{ gap: 12, rowGap: 16 }}>
+        <Plain>
+        <View className="flex-row flex-wrap" style={{ gap: 12, rowGap: 16 }} onLayout={(e) => setGridY(e.nativeEvent.layout.y)}>
           {tiles.map((dom) => {
             const on = prefs.domains.includes(dom.id);
             return (
+              <Reveal key={dom.id} at={gridY}>
               <Pressable
-                key={dom.id}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={dom.name}
                 onPress={() => toggleDomain(dom.id)}
-                style={({ pressed }) => ({
-                  width: tile,
-                  gap: 6,
-                  transform: [{ scale: pressed ? 0.96 : 1 }],
-                })}
+                className="active:opacity-80"
+                style={{ width: tile, gap: 6 }}
               >
                 <View
                   style={{
@@ -300,9 +393,11 @@ export default function Onboarding() {
                   {dom.name}
                 </T>
               </Pressable>
+              </Reveal>
             );
           })}
         </View>
+        </Plain>
         <View className="mt-group" style={{ gap: 8 }}>
           <T size={15} tone="muted">
             Something else? Name your own area.
@@ -328,11 +423,11 @@ export default function Onboarding() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </RevealEach>
     );
   } else if (step === 2) {
     body = (
-      <View>
+      <RevealEach>
         {head("What matters most right now?", "Tap one for your main focus, then up to two more. Tap again to clear.")}
         <Group>
           {prefs.domains.map((id) => {
@@ -359,11 +454,11 @@ export default function Onboarding() {
             );
           })}
         </Group>
-      </View>
+      </RevealEach>
     );
   } else if (step === 3) {
     body = (
-      <View>
+      <RevealEach>
         {head("Where are you starting from?", "Set this per area. Being new at one thing says nothing about the others.")}
         <View style={{ gap: 20 }}>
           {prefs.domains.map((id) => (
@@ -383,11 +478,11 @@ export default function Onboarding() {
             </View>
           ))}
         </View>
-      </View>
+      </RevealEach>
     );
   } else if (step === 4) {
     body = (
-      <View>
+      <RevealEach>
         {head("How much time is realistic?", "Be honest rather than ambitious. You can change this any day.")}
         <Group>
           <View style={{ padding: 16 }}>
@@ -442,23 +537,23 @@ export default function Onboarding() {
             ))}
           </View>
         ) : null}
-      </View>
+      </RevealEach>
     );
   } else if (step === 5) {
     body = (
-      <View>
+      <RevealEach>
         {head("What motivates you?", "Pick any. This shapes which activities come first.")}
         <View className="flex-row flex-wrap gap-stack">
           {motivations.map((m) => (
             <Chip key={m.id} label={m.label} selected={prefs.motivations.includes(m.id)} onPress={() => toggle("motivations", m.id)} />
           ))}
         </View>
-      </View>
+      </RevealEach>
     );
   } else if (step === 6) {
     const extra = prefs.obstacles.filter((o) => !obstacles.some((x) => x.id === o));
     body = (
-      <View>
+      <RevealEach>
         {head("What gets in the way?", "So suggestions can work around it.")}
         <View className="flex-row flex-wrap gap-stack">
           {obstacles.map((m) => (
@@ -488,11 +583,11 @@ export default function Onboarding() {
             <T weight="600">Add</T>
           </Pressable>
         </View>
-      </View>
+      </RevealEach>
     );
   } else {
     body = (
-      <View>
+      <RevealEach>
         {head(
           "Make it yours",
           `From your choices, ${archetypes[prefs.archetype].name} looks like a good starting layout. It only decides what leads on Today.`
@@ -515,7 +610,7 @@ export default function Onboarding() {
           {archetypes[prefs.archetype].line}
         </T>
 
-        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>
+        <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
           Theme
         </T>
         <View className="flex-row flex-wrap gap-stack">
@@ -535,7 +630,7 @@ export default function Onboarding() {
           {themes[prefs.theme].line}
         </T>
 
-        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>
+        <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
           Appearance
         </T>
         <SegmentedControl
@@ -588,7 +683,7 @@ export default function Onboarding() {
           </View>
         ) : null}
 
-        <T size={22} display caps style={{ marginTop: 32, marginBottom: 12 }}>
+        <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
           About you
         </T>
         <View style={{ gap: 16 }}>
@@ -612,13 +707,30 @@ export default function Onboarding() {
             </View>
           </View>
         </View>
-      </View>
+      </RevealEach>
     );
   }
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+      <Wash offset={still ? undefined : offset} />
+      <Reanimated.ScrollView
+        ref={scrollRef}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: top, paddingBottom: insets.bottom + 120 }]}
+      >
+        <RevealScope offset={offset} base={top} height={viewport} off={still}>
+          <Animated.View style={{ opacity: fade, transform: [{ translateX: slide }] }}>{body}</Animated.View>
+        </RevealScope>
+      </Reanimated.ScrollView>
+
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 16 }}>
+        <LinearGradient
+          colors={[wash.colors[0], wash.colors[0], `${wash.colors[0]}00`]}
+          locations={[0, 0.7, 1]}
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" }}
+        />
         <View className="min-h-[44px] flex-row items-center gap-item">
           <View
             accessibilityRole="progressbar"
@@ -628,7 +740,7 @@ export default function Onboarding() {
             style={{ gap: 4 }}
           >
             {Array.from({ length: STEPS }, (_, i) => (
-              <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.primary : c.secondary }} />
+              <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? burnt : c.secondary }} />
             ))}
           </View>
           <Pressable accessibilityRole="button" onPress={leave} hitSlop={8} className="min-h-[44px] justify-center active:opacity-60">
@@ -638,14 +750,6 @@ export default function Onboarding() {
           </Pressable>
         </View>
       </View>
-
-      <ScrollView
-        ref={scrollRef}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 120 }]}
-      >
-        <Animated.View style={{ opacity: fade, transform: [{ translateX: slide }] }}>{body}</Animated.View>
-      </ScrollView>
 
       <Glass
         style={{

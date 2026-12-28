@@ -7,6 +7,7 @@ import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Group, QuietButton, Row } from "@/components/parts";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
+import { useAccount } from "@/lib/auth";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { sampleOrder } from "@/lib/samples";
@@ -22,6 +23,7 @@ export default function ProfileTab() {
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const [confirm, setConfirm] = useState<"erase" | "progress" | null>(null);
+  const account = useAccount();
   const me = state.profiles.me;
   const ids = [...(me ? ["me"] : []), ...sampleOrder];
   const title = (g: string) => <T size={15} tone="muted" style={{ marginBottom: 8, marginLeft: 16 }}>{g}</T>;
@@ -40,6 +42,18 @@ export default function ProfileTab() {
           <Row icon="flag" title="Goals" value={String(p.goals.filter((g) => g.status === "active").length)} onPress={() => router.push("/goals")} />
           <Row icon="square.grid.2x2" title="Areas and focus" value={p.prefs.primary ? domainOf(p, p.prefs.primary).short : "None yet"} onPress={() => router.push("/onboarding")} detail={p.sample ? "Sets up your own profile" : undefined} />
           <Row icon="book" title="Weekly review" onPress={() => router.push("/review")} />
+        </Group>
+      </View>
+
+      <View className="mt-group">
+        {title("Account")}
+        <Group>
+          <Row
+            icon="person.circle"
+            title={account.status === "signedIn" ? account.email || "Signed in" : "Sign in"}
+            detail={account.status === "signedIn" ? "Signed in" : "Optional. Google or email."}
+            onPress={() => router.push("/sign-in")}
+          />
         </Group>
       </View>
 

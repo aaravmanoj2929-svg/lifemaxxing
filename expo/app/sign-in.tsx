@@ -1,0 +1,187 @@
+import { router } from "expo-router";
+import { useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { GoogleButton } from "@/components/GoogleButton";
+import { PrimaryButton } from "@/components/parts";
+import { T } from "@/components/T";
+import { Input } from "@/components/ui/Input";
+import { Wash } from "@/components/Wash";
+import { signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, useAccount } from "@/lib/auth";
+import { readable } from "@/lib/layout";
+import { useBurnt, useThemeColors } from "@/lib/theme";
+
+export default function SignIn() {
+  const account = useAccount();
+  const c = useThemeColors();
+  const burnt = useBurnt();
+  const insets = useSafeAreaInsets();
+  const [mode, setMode] = useState<"in" | "up">("in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+
+  const emailOk = /^\S+@\S+\.\S+$/.test(email.trim());
+  const ready = emailOk && password.length >= 8 && !busy;
+
+  // Called straight from the tap, so Quick view may open Google's window.
+  const google = () => {
+    setError("");
+    setBusy(true);
+    signInWithGoogle()
+      .then(setError)
+      .catch(() => setError("Google sign-in did not finish. Try again."))
+      .finally(() => setBusy(false));
+  };
+
+  const submit = async () => {
+    if (!ready) return;
+    setError("");
+    setBusy(true);
+    try {
+      if (mode === "in") setError(await signInWithEmail(email, password));
+      else {
+        const made = await signUpWithEmail(email, password);
+        setError(made.error);
+        setSent(made.confirm);
+        if (made.confirm) setMode("in");
+      }
+    } catch {
+      setError("That did not work. Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const done = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
+  let body;
+  if (account.status === "loading") {
+    body = (
+      <View style={{ gap: 12 }}>
+        <View className="rounded-control bg-muted" style={{ height: 34, width: "60%" }} />
+        <View className="rounded-control bg-muted" style={{ height: 52 }} />
+        <View className="rounded-control bg-muted" style={{ height: 52 }} />
+      </View>
+    );
+  } else if (account.status === "signedIn") {
+    body = (
+      <View style={{ gap: 16 }}>
+        <T size={30} display style={{ color: burnt }} accessibilityRole="header">
+          You are signed in
+        </T>
+        <T tone="muted">{account.email || "Your account"}</T>
+        <T size={15} tone="muted">
+          Your plan and progress stay on this phone.
+        </T>
+        <View style={{ gap: 12, marginTop: 8 }}>
+          <PrimaryButton label="Done" onPress={done} />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              signOut().catch(() => setError("Could not sign out. Try again."));
+            }}
+            className="min-h-[48px] items-center justify-center rounded-control bg-secondary active:opacity-70"
+          >
+            <T size={15} weight="600">
+              Sign out
+            </T>
+          </Pressable>
+        </View>
+        {error ? <T size={15} tone="destructive">{error}</T> : null}
+      </View>
+    );
+  } else {
+    body = (
+      <View style={{ gap: 16 }}>
+        <View style={{ gap: 6 }}>
+          <T size={30} display style={{ color: burnt }} accessibilityRole="header">
+            {mode === "in" ? "Welcome back" : "Create your account"}
+          </T>
+          <T tone="muted">Optional. Your plan and progress stay on this phone either way.</T>
+        </View>
+
+        <GoogleButton onPress={google} disabled={busy} />
+
+        <View className="flex-row items-center" style={{ gap: 12 }}>
+          <View className="h-hairline flex-1 bg-border" />
+          <T size={13} tone="muted">
+            or with email
+          </T>
+          <View className="h-hairline flex-1 bg-border" />
+        </View>
+
+        <View style={{ gap: 12 }}>
+          <Input
+            accessibilityLabel="Email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="Email"
+            placeholderTextColor={c.mutedForeground}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            className="min-h-[52px] bg-card"
+          />
+          <Input
+            accessibilityLabel="Password"
+            value={password}
+            onChangeText={setPassword}
+            placeholder={mode === "in" ? "Password" : "Password, at least 8 characters"}
+            placeholderTextColor={c.mutedForeground}
+            secureTextEntry
+            textContentType={mode === "in" ? "password" : "newPassword"}
+            autoComplete={mode === "in" ? "current-password" : "new-password"}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            className="min-h-[52px] bg-card"
+          />
+        </View>
+
+        {sent ? (
+          <View className="rounded-card bg-card p-inset">
+            <T size={15}>Check your email and open the link to confirm. Then sign in here.</T>
+          </View>
+        ) : null}
+        {error ? (
+          <T size={15} tone="destructive" accessibilityLiveRegion="polite">
+            {error}
+          </T>
+        ) : null}
+
+        <PrimaryButton label={busy ? "One moment" : mode === "in" ? "Sign in" : "Create account"} onPress={submit} disabled={!ready} />
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setError("");
+            setMode(mode === "in" ? "up" : "in");
+          }}
+          className="min-h-[44px] items-center justify-center active:opacity-60"
+        >
+          <T size={15} tone="primary">
+            {mode === "in" ? "New here? Create an account" : "Have an account? Sign in"}
+          </T>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <Wash />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 24, paddingBottom: insets.bottom + 32 }]}
+      >
+        {body}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

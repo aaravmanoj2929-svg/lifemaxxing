@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { type ColorValue, DynamicColorIOS, Platform, StyleSheet } from "react-native";
 
 import { useProfile } from "./store";
-import { resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
+import { burnt, resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
 
 export { innerRadius, radius } from "./radius";
 
@@ -36,6 +36,11 @@ export function useWash(): Wash {
   const cfg = useThemeConfig();
   const scheme = useAppColorScheme();
   return useMemo(() => resolveWash(cfg, scheme), [cfg, scheme]);
+}
+
+/** The burnt orange for serif headlines, for the appearance in use. */
+export function useBurnt(): string {
+  return burnt[useAppColorScheme()];
 }
 
 // NativeWind's store is what `dark:` utilities read, so hook colors and utilities cannot disagree.

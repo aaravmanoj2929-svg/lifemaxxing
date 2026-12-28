@@ -147,6 +147,7 @@ export default function RootLayout() {
                     <Stack.Screen name="goals" options={{ ...pushed, title: "Goals" }} />
                     <Stack.Screen name="review" options={{ ...pushed, title: "Weekly review" }} />
                     <Stack.Screen name="evidence" options={{ ...pushed, title: "How it works" }} />
+                    <Stack.Screen name="sign-in" options={{ ...pushed, title: "Account" }} />
                     <Stack.Screen name="goal" options={{ ...sheet, title: "Goal" }} />
                     <Stack.Screen name="add" options={{ ...sheet, title: "Add your own" }} />
                   </Stack>
