@@ -186,8 +186,8 @@ export function DepthStack<T>({
   const current = data[front];
   const tone =
     scheme === "dark"
-      ? { shade: 1.6, edge: "rgba(217, 132, 82, 0.22)", lift: 0.5, ground: "#161311" }
-      : { shade: 1, edge: "rgba(20, 17, 15, 0.10)", lift: 0.16, ground: colors.muted };
+      ? { shade: 1.6, edge: "rgba(217, 132, 82, 0.22)", lift: 0.5 }
+      : { shade: 1, edge: "rgba(20, 17, 15, 0.10)", lift: 0.16 };
 
   return (
     <View
@@ -265,7 +265,7 @@ export function DepthStack<T>({
                 maxFall={renderCaption && vertical ? space.inset + ((1 - LEAVE_SCALE) * cardHeight) / 2 : undefined}
                 edge={tone.edge}
                 lift={tone.lift}
-                ground={tone.ground}
+                ground={colors.muted}
                 onOpen={onOpen ? () => onOpen(item, k) : undefined}
                 detail={renderDetail?.(item, k)}
               >
