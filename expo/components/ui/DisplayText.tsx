@@ -11,16 +11,17 @@ const FIT_SLACK = Platform.OS === "android" ? 0.98 : 1;
 /** How far the phone may shrink a fitted line that still does not fit. */
 const MIN_FIT_SCALE = 0.1;
 
+// Synced with global.css foreground, muted-foreground, and primary tokens.
 const TONE_COLORS = {
   dark: {
-    default: "#F5EFEA",
-    muted: "#A89C93",
-    accent: "#E07A47",
+    default: "#F3EADD",
+    muted: "#B8A999",
+    accent: "#EB8C44",
   },
   light: {
-    default: "#14110F",
-    muted: "#6E6259",
-    accent: "#9A4115",
+    default: "#2A2522",
+    muted: "#6B5F54",
+    accent: "#934313",
   },
 } as const;
 
