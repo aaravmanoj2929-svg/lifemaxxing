@@ -43,10 +43,10 @@
   }
 
   .dark:root {
-    --background: 25 21 19;
+    --background: 16 13 11;
     --foreground: 243 234 221;
-    --card: 36 30 27;
-    --card-elevated: 46 39 35;
+    --card: 26 21 18;
+    --card-elevated: 36 30 26;
     --card-foreground: 243 234 221;
     --secondary: 48 39 35;
     --secondary-foreground: 243 234 221;
@@ -54,15 +54,15 @@
     --muted-foreground: 184 169 153;
     --input: 19 15 13;
 
-    --primary: 240 163 90;
+    --primary: 235 140 68;
     --primary-soft: 252 194 128;
-    --primary-deep: 196 106 41;
+    --primary-deep: 147 67 19;
     --primary-foreground: 43 21 5;
 
-    --border: 58 48 42;
+    --border: 51 38 31;
     --border-strong: 84 70 62;
     --highlight: 255 245 232;
-    --ring: 240 163 90;
+    --ring: 235 140 68;
     --glass: 34 28 25;
     --glass-border: 255 245 232;
     --shadow: 0 0 0;
