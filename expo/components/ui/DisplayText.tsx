@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { PixelRatio, Platform, StyleSheet, Text, type TextProps, type TextStyle, View } from "react-native";
 
+import { useAppColorScheme } from "@/lib/theme";
+
 export type DisplayWeight = "100" | "200" | "300" | "400" | "500" | "600" | "700" | "800" | "900";
+export type DisplayTone = "default" | "muted" | "accent";
 
 /** The share of the width a fitted line is sized to: Android can set a line a little wider than the ratio says. */
 const FIT_SLACK = Platform.OS === "android" ? 0.98 : 1;
 /** How far the phone may shrink a fitted line that still does not fit. */
 const MIN_FIT_SCALE = 0.1;
+
+const TONE_COLORS = {
+  dark: {
+    default: "#F5EFEA",
+    muted: "#A89C93",
+    accent: "#E07A47",
+  },
+  light: {
+    default: "#14110F",
+    muted: "#6E6259",
+    accent: "#9A4115",
+  },
+} as const;
 
 /** The natural width of one line, by everything that sets it. */
 const widths = new Map<string, number>();
@@ -15,6 +31,7 @@ interface DisplayTextProps extends Omit<TextProps, "children"> {
   children: string | number;
   size: number;
   weight?: DisplayWeight;
+  tone?: DisplayTone;
   family?: string;
   letterSpacing?: number;
   align?: "left" | "right" | "center";
@@ -34,6 +51,7 @@ export function DisplayText({
   children,
   size,
   weight = "700",
+  tone = "default",
   family,
   letterSpacing = 0,
   align = "left",
@@ -42,6 +60,8 @@ export function DisplayText({
   style,
   ...rest
 }: DisplayTextProps) {
+  const scheme = useAppColorScheme();
+  const defaultColor = TONE_COLORS[scheme === "dark" ? "dark" : "light"][tone];
   const text = String(children);
   const lineHeight = (StyleSheet.flatten(style) as TextStyle | undefined)?.lineHeight;
   const fitted = fit && text.length > 0;
@@ -92,7 +112,7 @@ export function DisplayText({
       adjustsFontSizeToFit={fit ? true : rest.adjustsFontSizeToFit}
       minimumFontScale={fit ? MIN_FIT_SCALE : rest.minimumFontScale}
       style={[
-        { fontWeight: weight, ...(family ? { fontFamily: family } : null) },
+        { color: defaultColor, fontWeight: weight, ...(family ? { fontFamily: family } : null) },
         style,
         {
           fontSize: s,
