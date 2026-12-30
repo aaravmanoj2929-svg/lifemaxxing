@@ -25,6 +25,8 @@ export function defaultPrefs(): Prefs {
   return {
     name: "",
     ageBand: "",
+    lifeStage: "",
+    studyFocus: [],
     domains: [],
     primary: "",
     secondary: [],
@@ -32,6 +34,10 @@ export function defaultPrefs(): Prefs {
     ...planDefaults,
     emphasis: {},
     varies: false,
+    weekendDiffers: false,
+    weekendMinutes: planDefaults.dailyMinutes,
+    taskStyle: "timed",
+    showAllActivities: false,
     motivations: [],
     obstacles: [],
     archetype: "generalist",
@@ -68,6 +74,7 @@ export function emptyProfile(id: string, prefs: Prefs, sample = false): Profile 
     customDomains: [],
     reviews: [],
     stamps: [],
+    healthLogs: [],
     session: null,
   };
 }
