@@ -1,6 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { StyleSheet, View } from "react-native";
-import { useEffect } from "react-native";
+import { StyleSheet, useEffect, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 import { useWash } from "@/lib/theme";
@@ -49,6 +48,7 @@ export function Wash({ offset }: { offset?: SharedValue<number> }) {
             style={StyleSheet.absoluteFill}
           />
         </Animated.View>
+        </>
       )}
     </View>
   );
