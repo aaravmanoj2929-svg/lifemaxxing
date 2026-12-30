@@ -109,9 +109,19 @@ export default function Onboarding() {
   const dirRef = useRef(1);
   const fade = useRef(new Animated.Value(1)).current;
   const slide = useRef(new Animated.Value(0)).current;
+  const energy = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     beginOnboarding();
+    if (prefs.reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(energy, { toValue: 1, duration: 3600, useNativeDriver: true }),
+        Animated.timing(energy, { toValue: 0, duration: 3600, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => energy.stopAnimation();
   }, []);
 
   const { prefs } = p;
@@ -714,6 +724,30 @@ export default function Onboarding() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Wash offset={still ? undefined : offset} />
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: -90,
+          left: -110,
+          width: 320,
+          height: 320,
+          borderRadius: 180,
+          opacity: energy.interpolate({ inputRange: [0, 1], outputRange: [0.22, 0.5] }),
+          transform: [
+            { translateX: energy.interpolate({ inputRange: [0, 1], outputRange: [-16, 22] }) },
+            { translateY: energy.interpolate({ inputRange: [0, 1], outputRange: [18, -10] }) },
+            { scale: energy.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1.12] }) },
+          ],
+        }}
+      >
+        <LinearGradient
+          colors={["#05030200", "#e86d1f66", "#ffb36b22"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ flex: 1, borderRadius: 180 }}
+        />
+      </Animated.View>
       <Reanimated.ScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
