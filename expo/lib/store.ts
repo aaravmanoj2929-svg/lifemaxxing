@@ -7,7 +7,7 @@ import { library } from "./activities";
 import { getDomain } from "./domains";
 import { buildPlan, dayKey, milestones, rank, xpFor, type Milestone } from "./engine";
 import { ctxFor, defaultPrefs, emptyProfile, makeSamples } from "./samples";
-import type { Activity, AppState, Completion, Goal, Prefs, Profile, Review } from "./types";
+import type { Activity, AppState, Completion, Goal, HealthLog, Prefs, Profile, Review } from "./types";
 
 const KEY = "lifemaxxing.state.v1";
 
@@ -34,7 +34,16 @@ AsyncStorage.getItem(KEY)
       const saved = JSON.parse(raw) as AppState;
       if (saved?.profiles && saved.profiles[saved.activeId]) {
         // Profiles saved before Day Stamps existed have no list yet.
-        for (const p of Object.values(saved.profiles)) p.stamps ??= [];
+        for (const p of Object.values(saved.profiles)) {
+          p.stamps ??= [];
+          p.healthLogs ??= [];
+          p.prefs.lifeStage ??= "";
+          p.prefs.studyFocus ??= [];
+          p.prefs.weekendDiffers ??= false;
+          p.prefs.weekendMinutes ??= p.prefs.dailyMinutes;
+          p.prefs.taskStyle ??= "timed";
+          p.prefs.showAllActivities ??= false;
+        }
         state = saved;
       }
     }
@@ -182,6 +191,16 @@ export function completeActivity(id: string, reflection?: string): CompleteResul
 
 export function undoCompletion(completionId: string) {
   update((p) => ({ ...p, completions: p.completions.filter((c) => c.id !== completionId) }));
+}
+
+export function addHealthLog(input: Omit<HealthLog, "id" | "at">): HealthLog {
+  const log: HealthLog = { ...input, id: newId(), at: Date.now() };
+  update((p) => ({ ...p, healthLogs: [...(p.healthLogs ?? []), log] }));
+  return log;
+}
+
+export function removeHealthLog(id: string) {
+  update((p) => ({ ...p, healthLogs: (p.healthLogs ?? []).filter((x) => x.id !== id) }));
 }
 
 export function addCustomActivity(input: { title: string; domain: string; minutes: number; effort: 1 | 2 | 3 }): Activity {
