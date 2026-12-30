@@ -110,6 +110,7 @@ export default function Onboarding() {
   const fade = useRef(new Animated.Value(1)).current;
   const slide = useRef(new Animated.Value(0)).current;
   const energy = useRef(new Animated.Value(0)).current;
+  const { prefs } = p;
 
   useEffect(() => {
     beginOnboarding();
@@ -122,9 +123,7 @@ export default function Onboarding() {
     );
     loop.start();
     return () => energy.stopAnimation();
-  }, []);
-
-  const { prefs } = p;
+  }, [energy, prefs.reduceMotion]);
 
   // Reset scroll position and animate step transitions
   useEffect(() => {
