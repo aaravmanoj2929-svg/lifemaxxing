@@ -77,6 +77,25 @@ export type Scored = { activity: Activity; score: number; reason: string };
 
 const levelRank: Record<Level, number> = { new: 0, building: 1, experienced: 2 };
 
+const studentStages = new Set(["school", "university"]);
+const adultDomains = new Set(["finance", "career"]);
+
+export function minutesForDay(prefs: Prefs, today: string): number {
+  const day = keyToDate(today).getDay();
+  return prefs.weekendDiffers && (day === 0 || day === 6) ? prefs.weekendMinutes : prefs.dailyMinutes;
+}
+
+/** Safety-first relevance gate shared by Today, Explore, Surprise me and plan building. */
+export function isActivityRelevant(a: Activity, prefs: Prefs): boolean {
+  const chosen = new Set(prefs.domains);
+  if (!prefs.showAllActivities && chosen.size && !chosen.has(a.domain)) return false;
+  if (a.audience?.lifeStages?.length && prefs.lifeStage && !a.audience.lifeStages.includes(prefs.lifeStage)) return false;
+  if (a.audience?.ageBands?.length && prefs.ageBand && !a.audience.ageBands.includes(prefs.ageBand)) return false;
+  if (!chosen.has(a.domain) && prefs.lifeStage && studentStages.has(prefs.lifeStage) && adultDomains.has(a.domain)) return false;
+  if (!chosen.has(a.domain) && prefs.ageBand === "under16" && adultDomains.has(a.domain)) return false;
+  return true;
+}
+
 /** Rule-based and explainable: every score part is something the person told the app or did in it. */
 export function rank(all: Activity[], ctx: Ctx): Scored[] {
   const { prefs, today } = ctx;
@@ -89,8 +108,8 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
   const out: Scored[] = [];
   for (const a of all) {
     if (ctx.dismissed.includes(a.id)) continue;
-    if (chosen.size && !chosen.has(a.domain)) continue;
-    if (a.minutes > prefs.dailyMinutes) continue;
+    if (!isActivityRelevant(a, prefs)) continue;
+    if (a.minutes > minutesForDay(prefs, today)) continue;
     const why: string[] = [];
     let score = 0;
     const name = ctx.domainName(a.domain);
@@ -165,7 +184,7 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
 export function buildPlan(all: Activity[], ctx: Ctx, opts: { keep?: string[]; lighter?: boolean } = {}): string[] {
   const keep = opts.keep ?? [];
   const byId = new Map(all.map((a) => [a.id, a]));
-  const budget = Math.round(ctx.prefs.dailyMinutes * (opts.lighter ? 0.5 : 1));
+  const budget = Math.round(minutesForDay(ctx.prefs, ctx.today) * (opts.lighter ? 0.5 : 1));
   const cap = opts.lighter ? 2 : 5;
   const perDomain = ctx.prefs.domains.length <= 1 ? 3 : 2;
   const plan = [...keep];
