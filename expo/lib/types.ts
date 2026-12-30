@@ -19,6 +19,18 @@ export type Activity = {
   reflect?: string;
   source?: SourceId;
   custom?: boolean;
+  audience?: {
+    lifeStages?: LifeStage[];
+    ageBands?: Exclude<Prefs["ageBand"], "">[];
+    tags?: string[];
+  };
+  interaction?: {
+    mode: InteractionMode;
+    workMinutes?: number;
+    breakMinutes?: number;
+    prompt?: string;
+    steps?: string[];
+  };
 };
 
 export type Domain = {
@@ -39,12 +51,18 @@ export type AccentId = "theme" | "ink" | "cobalt" | "amber" | "sage" | "clay";
 export type ArchetypeId = "scholar" | "athlete" | "creator" | "builder" | "explorer" | "generalist" | "mix";
 export type Appearance = "system" | "light" | "dark" | "contrast";
 export type Density = "minimal" | "expressive" | "data";
+export type LifeStage = "school" | "university" | "working" | "exploring";
+export type TaskStyle = "timed" | "checklist" | "writing" | "reset" | "challenge";
+export type InteractionMode = "checklist" | "focus" | "reflection" | "breath" | "quiz";
+export type HealthLogKind = "movement" | "sleep" | "water" | "break" | "study";
 export type ModuleId = "quests" | "focus" | "week" | "special" | "domains" | "level";
 export type ModuleSetting = { id: ModuleId; shown: boolean; large: boolean };
 
 export type Prefs = {
   name: string;
   ageBand: "" | "under16" | "16to17" | "18to24" | "25plus";
+  lifeStage: LifeStage | "";
+  studyFocus: string[];
   domains: string[];
   primary: string;
   secondary: string[];
@@ -56,6 +74,10 @@ export type Prefs = {
   pace: number;
   emphasis: Record<string, number>;
   varies: boolean;
+  weekendDiffers: boolean;
+  weekendMinutes: number;
+  taskStyle: TaskStyle;
+  showAllActivities: boolean;
   motivations: string[];
   obstacles: string[];
   archetype: ArchetypeId;
@@ -97,6 +119,16 @@ export type Completion = {
   reflection?: string;
 };
 
+export type HealthLog = {
+  id: string;
+  kind: HealthLogKind;
+  minutes?: number;
+  value?: number;
+  date: string;
+  note?: string;
+  at: number;
+};
+
 export type Review = {
   id: string;
   date: string;
@@ -134,6 +166,7 @@ export type Profile = {
   customDomains: { id: string; name: string }[];
   reviews: Review[];
   stamps: Stamp[];
+  healthLogs: HealthLog[];
   session: { activityId: string; startedAt: number } | null;
 };
 
