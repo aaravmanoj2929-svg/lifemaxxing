@@ -1,6 +1,7 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GoogleButton } from "@/components/GoogleButton";
@@ -23,6 +24,23 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const rise = useRef(new Animated.Value(0)).current;
+  const glow = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(rise, { toValue: 1, duration: 620, useNativeDriver: true }).start();
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, { toValue: 1, duration: 2800, useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0, duration: 2800, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => {
+      rise.stopAnimation();
+      glow.stopAnimation();
+    };
+  }, [glow, rise]);
 
   const emailOk = /^\S+@\S+\.\S+$/.test(email.trim());
   const ready = emailOk && password.length >= 8 && !busy;
@@ -175,12 +193,61 @@ export default function SignIn() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Wash />
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: -120,
+          right: -90,
+          width: 300,
+          height: 300,
+          borderRadius: 180,
+          opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.8] }),
+          transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.08] }) }],
+        }}
+      >
+        <LinearGradient
+          colors={["#ff9a4a88", "#df5b1322", "#05030200"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ flex: 1, borderRadius: 180 }}
+        />
+      </Animated.View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 24, paddingBottom: insets.bottom + 32 }]}
+        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 28, paddingBottom: insets.bottom + 32 }]}
       >
-        {body}
+        <Animated.View
+          style={{
+            opacity: rise,
+            transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
+          }}
+        >
+          <View className="mb-group" style={{ gap: 8, paddingHorizontal: 4 }}>
+            <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.8 }}>
+              LIFEMAXXING / YOUR NEXT CHAPTER
+            </T>
+            <T size={34} display accessibilityRole="header">
+              Make the next move count.
+            </T>
+            <T tone="muted">A calmer, sharper way to keep momentum without burning out.</T>
+          </View>
+          <View
+            className="rounded-card bg-card p-inset"
+            style={{
+              borderWidth: 1,
+              borderColor: "rgba(143, 58, 11, 0.35)",
+              shadowColor: "#000",
+              shadowOpacity: 0.18,
+              shadowRadius: 28,
+              shadowOffset: { width: 0, height: 14 },
+              elevation: 8,
+            }}
+          >
+            {body}
+          </View>
+        </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
