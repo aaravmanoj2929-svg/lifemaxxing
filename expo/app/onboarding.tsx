@@ -50,6 +50,13 @@ const ages: { label: string; value: Prefs["ageBand"] }[] = [
   { label: "18 to 24", value: "18to24" },
   { label: "25+", value: "25plus" },
 ];
+const stages = [
+  { label: "School student", value: "school" as const },
+  { label: "University / college", value: "university" as const },
+  { label: "Working / gap year", value: "working" as const },
+  { label: "Just exploring", value: "exploring" as const },
+];
+const studyFocuses = ["Exams", "Assignments", "Daily routine", "School + rest"];
 
 const hapticSelect = () => {
   if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
@@ -695,26 +702,67 @@ export default function Onboarding() {
         <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
           About you
         </T>
-        <View style={{ gap: 16 }}>
+        <View style={{ gap: 20 }}>
           <Field label="What should we call you? Optional." value={prefs.name} onChangeText={(t) => setPrefs({ name: t })} placeholder="First name" />
           <View style={{ gap: 6 }}>
-            <T size={15} tone="muted">
-              Age band, optional. Only used to keep suggestions age-appropriate.
-            </T>
+            <T size={15} tone="muted">Age band, optional. Only used to keep suggestions age-appropriate.</T>
             <View className="flex-row flex-wrap gap-stack">
               {ages.map((a) => (
+                <Chip key={a.value} label={a.label} selected={prefs.ageBand === a.value} onPress={() => { hapticSelect(); setPrefs({ ageBand: prefs.ageBand === a.value ? "" : a.value }); }} />
+              ))}
+            </View>
+          </View>
+          <View style={{ gap: 6 }}>
+            <T size={15} tone="muted">Life stage. This keeps the default feed relevant without hiding anything permanently.</T>
+            <View className="flex-row flex-wrap gap-stack">
+              {stages.map((stage) => (
                 <Chip
-                  key={a.value}
-                  label={a.label}
-                  selected={prefs.ageBand === a.value}
+                  key={stage.value}
+                  label={stage.label}
+                  selected={prefs.lifeStage === stage.value}
                   onPress={() => {
                     hapticSelect();
-                    setPrefs({ ageBand: prefs.ageBand === a.value ? "" : a.value });
+                    const defaults = stage.value === "school" ? ["academics", "focus", "sleep", "wellbeing"] : stage.value === "university" ? ["academics", "focus", "sleep", "fitness"] : [];
+                    setPrefs({ lifeStage: stage.value, domains: prefs.domains.length ? prefs.domains : defaults });
                   }}
                 />
               ))}
             </View>
           </View>
+          {prefs.lifeStage === "school" || prefs.lifeStage === "university" ? (
+            <View style={{ gap: 6 }}>
+              <T size={15} tone="muted">What kind of study support would help?</T>
+              <View className="flex-row flex-wrap gap-stack">
+                {studyFocuses.map((focus) => (
+                  <Chip key={focus} label={focus} selected={prefs.studyFocus.includes(focus)} onPress={() => setPrefs({ studyFocus: prefs.studyFocus.includes(focus) ? prefs.studyFocus.filter((x) => x !== focus) : [...prefs.studyFocus, focus] })} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+          <View style={{ gap: 6 }}>
+            <T size={15} tone="muted">How should suggestions feel?</T>
+            <View className="flex-row flex-wrap gap-stack">
+              {[
+                ["Timed focus", "timed"],
+                ["Simple checklist", "checklist"],
+                ["Writing + reflection", "writing"],
+                ["Breathing / reset", "reset"],
+                ["Quick challenges", "challenge"],
+              ].map(([label, value]) => (
+                <Chip key={value} label={label} selected={prefs.taskStyle === value} onPress={() => setPrefs({ taskStyle: value as Prefs["taskStyle"] })} />
+              ))}
+            </View>
+          </View>
+          <Group>
+            <View style={{ padding: 16 }}>
+              <Toggle label="Weekdays differ from weekends" detail="Use a separate time budget for Saturday and Sunday." value={prefs.weekendDiffers} onChange={(v) => setPrefs({ weekendDiffers: v })} />
+            </View>
+            {prefs.weekendDiffers ? (
+              <View style={{ padding: 16 }}>
+                <Slider label="Weekend minutes" value={prefs.weekendMinutes} min={5} max={120} step={5} defaultValue={planDefaults.dailyMinutes} format={(v) => minutesText(v)} onChange={(v) => setPrefs({ weekendMinutes: v })} />
+              </View>
+            ) : null}
+          </Group>
         </View>
       </RevealEach>
     );

@@ -21,7 +21,7 @@ export type TProps = TextProps & {
 };
 
 /** All text in the app: theme lettering, the person's larger-text setting and the color roles in one place. */
-export function T({ size = 17, tone = "default", weight, display, serif, italic, caps, tabular, style, ...props }: TProps) {
+export function T({ size = 18, tone = "default", weight, display, serif, italic, caps, tabular, style, ...props }: TProps) {
   const c = useThemeColors();
   const t = useThemeStyle();
   const larger = useProfile().prefs.largerText;
@@ -45,7 +45,7 @@ export function T({ size = 17, tone = "default", weight, display, serif, italic,
       style={[
         {
           fontSize: upper ? Math.round(fontSize * 0.82) : fontSize,
-          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.32)),
+          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.4)),
           color,
           fontWeight: family ? "normal" : (weight ?? (upper ? "600" : "400")),
           fontFamily: family,

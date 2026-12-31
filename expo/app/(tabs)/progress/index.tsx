@@ -1,22 +1,25 @@
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useMemo } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
-import { Meter } from "@/components/native";
-import { PrimaryButton, SectionTitle } from "@/components/parts";
+import { Meter, ProgressRing } from "@/components/native";
+import { SectionTitle } from "@/components/parts";
 import { T } from "@/components/T";
 import { MonthGrid, type DayMark } from "@/components/ui/MonthGrid";
 import { Week } from "@/components/Week";
-import { keyToDate, milestones, skillStep } from "@/lib/engine";
+import { keyToDate, milestones, skillStep, weekKeys } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
-import { domainOf } from "@/lib/store";
+import { addHealthLog, domainOf, logFocusBlock } from "@/lib/store";
+import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
+import * as FileSystem from "expo-file-system/legacy";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 import { minutesText } from "@/lib/words";
+import type { HealthLogKind } from "@/lib/types";
 
 export default function Progress() {
   const d = useDay();
@@ -37,20 +40,101 @@ export default function Progress() {
   const recent = [...p.completions].sort((a, b) => b.at - a.at).slice(0, 8);
   const areas = [...new Set([...p.prefs.domains, ...p.completions.map((x) => x.domain)])];
   const totalMinutes = p.completions.reduce((s, x) => s + x.minutes, 0);
+  const [pomodoroSeconds, setPomodoroSeconds] = useState(25 * 60);
+  const [pomodoroRunning, setPomodoroRunning] = useState(false);
+  const [pomodoroSessions, setPomodoroSessions] = useState(0);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logKind, setLogKind] = useState<HealthLogKind>("movement");
+  const [logMinutes, setLogMinutes] = useState("20");
+  const [logNote, setLogNote] = useState("");
+  const [exporting, setExporting] = useState(false);
 
-  if (!p.completions.length) {
-    return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { padding: 20, gap: 12 }]}>
-        <T size={22} display>Your progress starts with one thing</T>
-        <T tone="muted">Finish any activity and this page shows your week, your areas and your milestones.</T>
-        <PrimaryButton label="See today" onPress={() => router.push("/today")} />
-      </ScrollView>
-    );
-  }
+  useEffect(() => {
+    if (!pomodoroRunning) return;
+    const timer = setInterval(() => setPomodoroSeconds((value) => {
+      if (value <= 1) {
+        setPomodoroRunning(false);
+        setPomodoroSessions((count) => count + 1);
+        return 25 * 60;
+      }
+      return value - 1;
+    }), 1000);
+    return () => clearInterval(timer);
+  }, [pomodoroRunning]);
+
+  const timerLabel = String(Math.floor(pomodoroSeconds / 60)).padStart(2, "0") + ":" + String(pomodoroSeconds % 60).padStart(2, "0");
+  const saveLog = () => {
+    const minutes = Math.max(1, Number(logMinutes) || 1);
+    addHealthLog({ kind: logKind, minutes, date: today, note: logNote.trim() || undefined });
+    setLogOpen(false);
+    setLogNote("");
+  };
+  const exportData = async (format: "csv" | "json") => {
+    setExporting(true);
+    try {
+      const body = format === "csv" ? formatActivityCsv(p.completions, p.healthLogs ?? []) : formatActivityJson(p.completions, p.healthLogs ?? []);
+      const uri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "") + "lifemaxxing-activity." + format;
+      await FileSystem.writeAsStringAsync(uri, body, { encoding: FileSystem.EncodingType.UTF8 });
+      Alert.alert("Export ready", "Saved locally as lifemaxxing-activity." + format);
+    } catch {
+      Alert.alert("Export unavailable", "Your data is still stored locally on this device.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
+    <>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
       <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />
+
+      <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
+        <SectionTitle>Momentum</SectionTitle>
+        <View className="flex-row items-center" style={{ gap: 18 }}>
+          <ProgressRing progress={d.level.into / Math.max(1, d.level.span)} size={132} label={String(d.level.into)} caption={"of " + d.level.span + " XP"} next="Start" color={c.primary} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <T size={22} display>Level {d.level.level}</T>
+            <T tone="muted">Done: {p.completions.length} activities · {minutesText(totalMinutes)}</T>
+            <T size={15} tone="muted">Next: {d.level.span - d.level.into} XP to level {d.level.level + 1}.</T>
+          </View>
+        </View>
+      </View>
+
+      <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
+        <SectionTitle>Utility tools</SectionTitle>
+        <View className="flex-row items-center" style={{ gap: 16 }}>
+          <ProgressRing progress={pomodoroSeconds / (25 * 60)} size={104} label={timerLabel} caption={pomodoroSessions + " finished"} color={c.primary} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <T weight="600">Pomodoro focus</T>
+            <T size={15} tone="muted">A focused 25-minute block, saved to your local XP history when it finishes.</T>
+            <View className="flex-row" style={{ gap: 8 }}>
+              <Pressable onPress={() => setPomodoroRunning((value) => !value)} className="min-h-[44px] justify-center rounded-control bg-primary px-inset active:opacity-80">
+                <T weight="600" tone="onPrimary">{pomodoroRunning ? "Pause" : "Start"}</T>
+              </Pressable>
+              <Pressable onPress={() => { setPomodoroRunning(false); setPomodoroSeconds(25 * 60); }} className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-70">
+                <T weight="600">Reset</T>
+              </Pressable>
+            </View>
+            {pomodoroSessions ? <Pressable onPress={() => { logFocusBlock(25); setPomodoroSessions((count) => Math.max(0, count - 1)); }} className="min-h-[44px] justify-center active:opacity-70"><T tone="primary" weight="600">Log a finished block to XP</T></Pressable> : null}
+          </View>
+        </View>
+        <View className="flex-row" style={{ gap: 8 }}>
+          <Pressable onPress={() => setLogOpen(true)} className="min-h-[48px] flex-1 justify-center rounded-control bg-secondary px-inset active:opacity-70"><T weight="600">Log health / activity</T></Pressable>
+          <Pressable onPress={() => exportData("csv")} disabled={exporting} className="min-h-[48px] justify-center rounded-control bg-secondary px-inset active:opacity-70"><T weight="600">{exporting ? "Exporting…" : "Export CSV"}</T></Pressable>
+        </View>
+        <Pressable onPress={() => exportData("json")} disabled={exporting} className="min-h-[44px] justify-center active:opacity-70"><T tone="primary" weight="600">Export JSON</T></Pressable>
+      </View>
+
+      <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
+        <SectionTitle>Health & activity trend</SectionTitle>
+        <T size={15} tone="muted">Your local logs and completed activities, by day.</T>
+        <View className="flex-row items-end" style={{ height: 116, gap: 8 }}>
+          {weekKeys(today).map((key) => {
+            const minutes = p.completions.filter((x) => x.date === key).reduce((sum, x) => sum + x.minutes, 0) + (p.healthLogs ?? []).filter((x) => x.date === key).reduce((sum, x) => sum + (x.minutes ?? 0), 0);
+            return <View key={key} accessible accessibilityLabel={key + ": " + minutes + " minutes"} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 6 }}><View style={{ width: "100%", minHeight: 6, height: Math.max(6, Math.min(92, minutes * 2)), borderRadius: 8, backgroundColor: c.primary, opacity: 0.78 }} /><T size={12} tone="muted">{key.slice(5)}</T></View>;
+          })}
+        </View>
+      </View>
 
       <View className="mt-group" style={{ gap: 12 }}>
         <SectionTitle>{`Level ${d.level.level}`}</SectionTitle>
@@ -125,6 +209,27 @@ export default function Progress() {
           </View>
         ))}
       </View>
-    </ScrollView>
+      </ScrollView>
+      <Modal visible={logOpen} transparent animationType="slide" onRequestClose={() => setLogOpen(false)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.34)" }}>
+          <View className="rounded-card bg-card p-inset" style={{ gap: 12, paddingBottom: insets.bottom + 20 }}>
+            <T size={22} display>Log something real.</T>
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+              {(["movement", "sleep", "water", "break", "study"] as HealthLogKind[]).map((kind) => (
+                <Pressable key={kind} onPress={() => setLogKind(kind)} className={"min-h-[44px] rounded-full px-inset justify-center " + (logKind === kind ? "bg-primary" : "bg-secondary")}>
+                  <T weight="600" tone={logKind === kind ? "onPrimary" : "default"}>{kind[0].toUpperCase() + kind.slice(1)}</T>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput value={logMinutes} onChangeText={setLogMinutes} keyboardType="number-pad" placeholder="Minutes" placeholderTextColor={c.mutedForeground} className="min-h-[52px] rounded-control bg-secondary px-inset text-foreground" />
+            <TextInput value={logNote} onChangeText={setLogNote} placeholder="Optional note" placeholderTextColor={c.mutedForeground} className="min-h-[52px] rounded-control bg-secondary px-inset text-foreground" />
+            <View className="flex-row" style={{ gap: 8 }}>
+              <View style={{ flex: 1 }}><Pressable onPress={() => setLogOpen(false)} className="min-h-[52px] justify-center rounded-control bg-secondary px-inset"><T weight="600">Cancel</T></Pressable></View>
+              <View style={{ flex: 1 }}><Pressable onPress={saveLog} className="min-h-[52px] justify-center rounded-control bg-primary px-inset"><T weight="600" tone="onPrimary">Save log</T></Pressable></View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
