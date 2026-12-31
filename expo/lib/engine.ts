@@ -87,7 +87,6 @@ export function minutesForDay(prefs: Prefs, today: string): number {
 
 /** Safety-first relevance gate shared by Today, Explore, Surprise me and plan building. */
 export function isActivityRelevant(a: Activity, prefs: Prefs): boolean {
-  const chosen = new Set(prefs.domains);
   if (!prefs.showAllActivities && chosen.size && !chosen.has(a.domain)) return false;
   if (a.audience?.lifeStages?.length && prefs.lifeStage && !a.audience.lifeStages.includes(prefs.lifeStage)) return false;
   if (a.audience?.ageBands?.length && prefs.ageBand && !a.audience.ageBands.includes(prefs.ageBand)) return false;
