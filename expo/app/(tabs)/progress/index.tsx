@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useMemo } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
@@ -84,16 +84,8 @@ export default function Progress() {
   };
 
   return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { padding: 20, gap: 12 }]}>
-        <T size={22} display>Your progress starts with one thing</T>
-        <T tone="muted">Finish any activity and this page shows your week, your areas and your milestones.</T>
-        <PrimaryButton label="See today" onPress={() => router.push("/today")} />
-      </ScrollView>
-    );
-  }
-
-  return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
+    <>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
       <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />
 
       <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
