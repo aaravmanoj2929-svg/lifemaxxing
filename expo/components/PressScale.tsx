@@ -1,5 +1,6 @@
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+import { cssInterop } from "nativewind";
 
 import { tempo, useReduceMotion } from "@/lib/motion";
 
@@ -8,7 +9,7 @@ type Props = Omit<PressableProps, "style"> & {
   scaleTo?: number;
 };
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const AnimatedPressable = cssInterop(Animated.createAnimatedComponent(Pressable), { className: "style" });
 
 /** A short, accessible spring response shared by tappable rows, buttons, and cards. */
 export function PressScale({ style, onPressIn, onPressOut, scaleTo = 0.97, ...props }: Props) {

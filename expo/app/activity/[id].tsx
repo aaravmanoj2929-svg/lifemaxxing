@@ -12,7 +12,7 @@ import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { sources } from "@/lib/domains";
 import { useComplete, useDay } from "@/lib/hooks";
-import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
+import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startRitual, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 import { useReduceMotion } from "@/lib/motion";
 import { effortName, levelsText, minutesText } from "@/lib/words";
@@ -66,6 +66,13 @@ export default function ActivityScreen() {
   const saved = p.saved.includes(id);
   const reason = d.reasons.get(id);
   const times = p.completions.filter((x) => x.activityId === id).length;
+  const ritualEligible = mode === "focus" || a.domain === "academics" || /reading|read/i.test(a.title);
+  const beginRitual = () => {
+    if (!p.ritualSession) {
+      startRitual({ activityId: a.id, title: a.title, domain: a.domain, areaName: domain.short, prompt: a.interaction?.prompt, minutes: a.interaction?.workMinutes ?? a.minutes });
+    }
+    router.push({ pathname: "/ritual", params: { from: "activity", activityId: a.id } });
+  };
 
   const finish = () => {
     complete(id, reflection);
@@ -198,6 +205,11 @@ export default function ActivityScreen() {
         <T size={28} display accessibilityRole="header">{a.title}</T>
         <T>{a.benefit}</T>
       </View>
+      {ritualEligible ? (
+        <View className="mt-inset">
+          <PrimaryButton label={p.ritualSession ? `Resume ${p.ritualSession.title}` : "Begin ritual"} onPress={beginRitual} />
+        </View>
+      ) : null}
       {reason && p.prefs.domains.includes(a.domain) ? <T size={15} tone="muted" style={{ marginTop: 12 }}>{reason}</T> : null}
       {runner}
 

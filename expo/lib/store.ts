@@ -7,7 +7,8 @@ import { library } from "./activities";
 import { getDomain } from "./domains";
 import { buildPlan, dayKey, milestones, rank, xpFor, type Milestone } from "./engine";
 import { ctxFor, defaultPrefs, emptyProfile, makeSamples } from "./samples";
-import type { Activity, AppState, Completion, Goal, HealthLog, Prefs, Profile, Review } from "./types";
+import type { Activity, AppState, Completion, Goal, HealthLog, Prefs, Profile, Review, RitualSession, SessionSlip } from "./types";
+import { advanceRitualSession, ritualElapsedSeconds, ritualRemainingSeconds } from "./ritual-clock";
 
 const KEY = "lifemaxxing.state.v1";
 
@@ -19,10 +20,15 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function emit() {
   for (const l of listeners) l();
 }
-function commit(next: AppState) {
+function commit(next: AppState, persistImmediately = false) {
   state = next;
   emit();
   clearTimeout(saveTimer);
+  if (persistImmediately) {
+    saveTimer = undefined;
+    AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+    return;
+  }
   saveTimer = setTimeout(() => {
     AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
   }, 250);
@@ -37,6 +43,8 @@ AsyncStorage.getItem(KEY)
         for (const p of Object.values(saved.profiles)) {
           p.stamps ??= [];
           p.healthLogs ??= [];
+          p.sessionSlips ??= [];
+          p.ritualSession ??= null;
           p.prefs.lifeStage ??= "";
           p.prefs.studyFocus ??= [];
           p.prefs.weekendDiffers ??= false;
@@ -82,9 +90,9 @@ export const findActivity = (p: Profile, id: string) => activitiesOf(p).find((a)
 export const domainOf = (p: Profile, id: string) => getDomain(id, p.customDomains);
 const today = () => dayKey(new Date());
 
-function update(fn: (p: Profile) => Profile) {
+function update(fn: (p: Profile) => Profile, persistImmediately = false) {
   const p = state.profiles[state.activeId];
-  commit({ ...state, profiles: { ...state.profiles, [state.activeId]: fn(p) } });
+  commit({ ...state, profiles: { ...state.profiles, [state.activeId]: fn(p) } }, persistImmediately);
 }
 
 /** Rebuilds today around what is already done and what was added by hand. */
@@ -288,6 +296,174 @@ export function saveReview(review: Review, changes: { pause: string[]; lighter: 
 
 export const startSession = (activityId: string) => update((p) => ({ ...p, session: { activityId, startedAt: Date.now() } }));
 export const endSession = () => update((p) => ({ ...p, session: null }));
+
+export function startRitual(input: { activityId?: string; title: string; domain: string; areaName: string; prompt?: string; minutes: number }): RitualSession {
+  const profile = state.profiles[state.activeId];
+  if (profile.ritualSession) return profile.ritualSession;
+  const now = Date.now();
+  const minutes = Math.min(180, Math.max(1, Math.round(input.minutes) || 1));
+  const ritual: RitualSession = {
+    id: newId(),
+    activityId: input.activityId ?? null,
+    title: input.title,
+    domain: input.domain,
+    areaName: input.areaName,
+    prompt: input.prompt?.trim() || "Stay with the next small step.",
+    startedAt: now,
+    phase: "settle",
+    phaseStartedAt: now,
+    phaseDurationSeconds: 5,
+    phaseEndsAt: now + 5000,
+    remainingSeconds: 5,
+    paused: false,
+    focusTargetSeconds: minutes * 60,
+    focusElapsedSeconds: 0,
+    shortBreakCompleted: false,
+  };
+  update((p) => ({
+    ...p,
+    ritualSession: ritual,
+    session: input.activityId
+      ? p.session?.activityId === input.activityId
+        ? p.session
+        : { activityId: input.activityId, startedAt: now }
+      : p.session,
+  }), true);
+  return ritual;
+}
+
+export function advanceRitual(now = Date.now()): boolean {
+  const profile = state.profiles[state.activeId];
+  if (!profile.ritualSession) return false;
+  const next = advanceRitualSession(profile.ritualSession, now);
+  if (!next) return false;
+  update((p) => ({ ...p, ritualSession: next }), true);
+  return true;
+}
+
+export function toggleRitualPause(now = Date.now()): boolean {
+  const profile = state.profiles[state.activeId];
+  const session = profile.ritualSession;
+  if (!session || session.phase === "done") return false;
+  const remaining = ritualRemainingSeconds(session, now);
+  if (session.paused) {
+    const seconds = Math.max(1, remaining);
+    update((p) => ({
+      ...p,
+      ritualSession: {
+        ...session,
+        paused: false,
+        phaseStartedAt: now,
+        phaseDurationSeconds: seconds,
+        phaseEndsAt: now + seconds * 1000,
+        remainingSeconds: seconds,
+      },
+    }), true);
+    return false;
+  }
+  const elapsed = ritualElapsedSeconds(session, now);
+  update((p) => ({
+    ...p,
+    ritualSession: {
+      ...session,
+      paused: true,
+      phaseStartedAt: now,
+      phaseDurationSeconds: remaining,
+      phaseEndsAt: null,
+      remainingSeconds: remaining,
+      focusElapsedSeconds: elapsed,
+    },
+  }), true);
+  return true;
+}
+
+export function addRitualMinutes(minutes = 5): boolean {
+  const session = state.profiles[state.activeId].ritualSession;
+  if (!session || session.phase !== "focus" || minutes <= 0) return false;
+  const extra = Math.round(minutes * 60);
+  update((p) => ({
+    ...p,
+    ritualSession: {
+      ...session,
+      phaseDurationSeconds: session.phaseDurationSeconds + extra,
+      phaseEndsAt: session.phaseEndsAt === null ? null : session.phaseEndsAt + extra * 1000,
+      remainingSeconds: session.remainingSeconds + extra,
+      focusTargetSeconds: session.focusTargetSeconds + extra,
+    },
+  }), true);
+  return true;
+}
+
+export function finishRitualEarly(now = Date.now()): boolean {
+  const session = state.profiles[state.activeId].ritualSession;
+  if (!session || session.phase === "done") return false;
+  update((p) => ({
+    ...p,
+    ritualSession: {
+      ...session,
+      phase: "done",
+      phaseStartedAt: now,
+      phaseDurationSeconds: 0,
+      phaseEndsAt: null,
+      remainingSeconds: 0,
+      paused: false,
+      focusElapsedSeconds: ritualElapsedSeconds(session, now),
+    },
+  }), true);
+  return true;
+}
+
+export function saveSessionSlip(reflection: string, signoff: string, now = Date.now()): SessionSlip | undefined {
+  const profile = state.profiles[state.activeId];
+  const session = profile.ritualSession;
+  if (!session) return undefined;
+  const prior = profile.sessionSlips.find((slip) => slip.ritualId === session.id);
+  if (prior) return prior;
+
+  const activity = session.activityId ? findActivity(profile, session.activityId) : undefined;
+  const durationSeconds = ritualElapsedSeconds(session, now);
+  const durationMinutes = Math.round(durationSeconds / 60);
+  const date = dayKey(new Date(now));
+  const completion: Completion = {
+    id: newId(),
+    activityId: session.activityId ?? "manual-focus",
+    title: session.title,
+    domain: session.domain,
+    minutes: Math.max(1, durationMinutes),
+    xp: xpFor(Math.max(1, durationMinutes), activity?.effort ?? 2),
+    date,
+    at: now,
+    reflection: reflection.trim() || undefined,
+  };
+  const slip: SessionSlip = {
+    id: newId(),
+    ritualId: session.id,
+    completionId: completion.id,
+    ...(session.activityId ? { activityId: session.activityId } : {}),
+    title: session.title,
+    domain: session.domain,
+    areaName: session.areaName,
+    date,
+    durationSeconds,
+    durationMinutes,
+    reflection: reflection.trim() || undefined,
+    signoff,
+    at: now,
+  };
+  const logs: HealthLog[] = [
+    { id: newId(), kind: "study", minutes: Math.max(1, durationMinutes), date, note: session.title, at: now },
+    ...(session.shortBreakCompleted ? [{ id: newId(), kind: "break" as const, minutes: 5, date, note: "Quiet Desk short break", at: now }] : []),
+  ];
+  update((p) => ({
+    ...p,
+    completions: [...p.completions, completion],
+    healthLogs: [...(p.healthLogs ?? []), ...logs],
+    sessionSlips: [...p.sessionSlips, slip],
+    ritualSession: null,
+    session: session.activityId && p.session?.activityId === session.activityId ? null : p.session,
+  }), true);
+  return slip;
+}
 
 export function switchProfile(id: string) {
   if (!state.profiles[id]) return;

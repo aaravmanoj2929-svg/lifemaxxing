@@ -9,6 +9,7 @@ import { HeaderActions, LiveTime, Meter } from "@/components/native";
 import { DomainArt, PrimaryButton, QuietButton, SectionTitle } from "@/components/parts";
 import { Glass } from "@/components/Glass";
 import { PressScale } from "@/components/PressScale";
+import { RitualLauncher } from "@/components/RitualLauncher";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { Wash } from "@/components/Wash";
@@ -309,6 +310,10 @@ export default function Today() {
           </T>
           {minimal ? null : <T tone="muted">{dailyMessage(today)}</T>}
         </Animated.View>
+
+        <View className="px-margin">
+          <RitualLauncher activity={d.next} />
+        </View>
 
         {session ? (
           <PressScale

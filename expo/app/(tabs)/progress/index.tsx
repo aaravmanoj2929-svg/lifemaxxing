@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { ProgressRing } from "@/components/native";
 import { SectionTitle } from "@/components/parts";
+import { RitualLauncher } from "@/components/RitualLauncher";
+import { PressScale } from "@/components/PressScale";
 import { T } from "@/components/T";
 import { MonthGrid, type DayMark } from "@/components/ui/MonthGrid";
 import { Week } from "@/components/Week";
@@ -15,7 +17,7 @@ import { keyToDate, milestones, skillStep, weekKeys } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
 import { useReduceMotion } from "@/lib/motion";
 import { readable } from "@/lib/layout";
-import { addHealthLog, domainOf, logFocusBlock } from "@/lib/store";
+import { addHealthLog, domainOf } from "@/lib/store";
 import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
 import * as FileSystem from "expo-file-system/legacy";
 import { symbolProps } from "@/lib/symbols";
@@ -65,29 +67,12 @@ export default function Progress() {
   const recent = [...p.completions].sort((a, b) => b.at - a.at).slice(0, 8);
   const areas = [...new Set([...p.prefs.domains, ...p.completions.map((x) => x.domain)])];
   const totalMinutes = p.completions.reduce((s, x) => s + x.minutes, 0);
-  const [pomodoroSeconds, setPomodoroSeconds] = useState(25 * 60);
-  const [pomodoroRunning, setPomodoroRunning] = useState(false);
-  const [pomodoroSessions, setPomodoroSessions] = useState(0);
   const [logOpen, setLogOpen] = useState(false);
   const [logKind, setLogKind] = useState<HealthLogKind>("movement");
   const [logMinutes, setLogMinutes] = useState("20");
   const [logNote, setLogNote] = useState("");
   const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    if (!pomodoroRunning) return;
-    const timer = setInterval(() => setPomodoroSeconds((value) => {
-      if (value <= 1) {
-        setPomodoroRunning(false);
-        setPomodoroSessions((count) => count + 1);
-        return 25 * 60;
-      }
-      return value - 1;
-    }), 1000);
-    return () => clearInterval(timer);
-  }, [pomodoroRunning]);
-
-  const timerLabel = String(Math.floor(pomodoroSeconds / 60)).padStart(2, "0") + ":" + String(pomodoroSeconds % 60).padStart(2, "0");
   const saveLog = () => {
     const minutes = Math.max(1, Number(logMinutes) || 1);
     addHealthLog({ kind: logKind, minutes, date: today, note: logNote.trim() || undefined });
@@ -123,6 +108,10 @@ export default function Progress() {
         </T>
       </View>
 
+      <View className="px-margin">
+        <RitualLauncher activity={d.next} returnTo="progress" />
+      </View>
+
       <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
         <SectionTitle>Momentum</SectionTitle>
         <View className="flex-row items-center" style={{ gap: 18 }}>
@@ -137,22 +126,6 @@ export default function Progress() {
 
       <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
         <SectionTitle>Utility tools</SectionTitle>
-        <View className="flex-row items-center" style={{ gap: 16 }}>
-          <ProgressRing progress={pomodoroSeconds / (25 * 60)} size={104} label={timerLabel} caption={pomodoroSessions + " finished"} color={c.primary} />
-          <View style={{ flex: 1, gap: 8 }}>
-            <T weight="600">Pomodoro focus</T>
-            <T size={15} tone="muted">A focused 25-minute block, saved to your local XP history when it finishes.</T>
-            <View className="flex-row" style={{ gap: 8 }}>
-              <Pressable onPress={() => setPomodoroRunning((value) => !value)} className="min-h-[44px] justify-center rounded-control bg-primary px-inset active:opacity-80">
-                <T weight="600" tone="onPrimary">{pomodoroRunning ? "Pause" : "Start"}</T>
-              </Pressable>
-              <Pressable onPress={() => { setPomodoroRunning(false); setPomodoroSeconds(25 * 60); }} className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-70">
-                <T weight="600">Reset</T>
-              </Pressable>
-            </View>
-            {pomodoroSessions ? <Pressable onPress={() => { logFocusBlock(25); setPomodoroSessions((count) => Math.max(0, count - 1)); }} className="min-h-[44px] justify-center active:opacity-70"><T tone="primary" weight="600">Log a finished block to XP</T></Pressable> : null}
-          </View>
-        </View>
         <View className="flex-row" style={{ gap: 8 }}>
           <Pressable onPress={() => setLogOpen(true)} className="min-h-[48px] flex-1 justify-center rounded-control bg-secondary px-inset active:opacity-70"><T weight="600">Log health / activity</T></Pressable>
           <Pressable onPress={() => exportData("csv")} disabled={exporting} className="min-h-[48px] justify-center rounded-control bg-secondary px-inset active:opacity-70"><T weight="600">{exporting ? "Exporting…" : "Export CSV"}</T></Pressable>
@@ -222,6 +195,23 @@ export default function Progress() {
             </View>
           ))}
         </View>
+      </View>
+
+      <View className="mt-group">
+        <SectionTitle>Session slips</SectionTitle>
+        {p.sessionSlips.length ? (
+          [...p.sessionSlips].sort((a, b) => b.at - a.at).slice(0, 6).map((slip) => (
+            <PressScale key={slip.id} accessibilityRole="button" accessibilityLabel={`Open Session Slip for ${slip.title}`} onPress={() => router.push({ pathname: "/ritual", params: { slipId: slip.id, from: "progress" } })} className="mb-stack rounded-card bg-card p-inset">
+              <T size={13} tone="muted" tabular caps>{keyToDate(slip.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {slip.areaName}</T>
+              <T size={18} weight="600" style={{ marginTop: 4 }}>{slip.title}</T>
+              <T size={14} tone="muted">{slip.durationMinutes ? minutesText(slip.durationMinutes) : "Under a minute"} stayed</T>
+              {slip.reflection ? <T size={15} serif style={{ marginTop: 8 }}>{slip.reflection}</T> : null}
+              <T size={15} serif italic tone="muted" style={{ marginTop: 6 }}>{slip.signoff}</T>
+            </PressScale>
+          ))
+        ) : (
+          <T size={15} tone="muted">Your saved Quiet Desk endings will be kept here by day.</T>
+        )}
       </View>
 
       <View className="mt-group">
