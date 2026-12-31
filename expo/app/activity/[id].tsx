@@ -107,7 +107,13 @@ export default function ActivityScreen() {
           <T size={28} display tabular>{secondsLeft ? formatClock(secondsLeft) : String(a.interaction?.workMinutes ?? a.minutes) + ":00"}</T>
           <T tone="muted">Work in one calm block. Pause whenever you need to.</T>
           <View className="flex-row" style={{ gap: 8 }}>
-            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : "Start focus"} onPress={() => { setTimerRunning((value) => !value); if (!p.session) startSession(id); }} /></View>
+            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : "Start focus"} onPress={() => {
+              setTimerRunning((value) => {
+                if (!value) setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60);
+                return !value;
+              });
+              if (!p.session) startSession(id);
+            }} /></View>
             <QuietButton label="Reset" onPress={() => { setTimerRunning(false); setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60); }} />
           </View>
         </>
