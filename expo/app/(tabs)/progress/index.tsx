@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useState } from "react";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { Alert, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
@@ -10,6 +10,7 @@ import { ProgressRing } from "@/components/native";
 import { SectionTitle } from "@/components/parts";
 import { RitualLauncher } from "@/components/RitualLauncher";
 import { PressScale } from "@/components/PressScale";
+import { Input } from "@/components/ui/Input";
 import { T } from "@/components/T";
 import { MonthGrid, type DayMark } from "@/components/ui/MonthGrid";
 import { Week } from "@/components/Week";
@@ -19,12 +20,13 @@ import { useReduceMotion } from "@/lib/motion";
 import { readable } from "@/lib/layout";
 import { addHealthLog, domainOf } from "@/lib/store";
 import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
-import * as FileSystem from "expo-file-system/legacy";
+import { downloadActivityFile } from "@/lib/activity-download";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 import { Wash } from "@/components/Wash";
 import { minutesText } from "@/lib/words";
 import type { HealthLogKind } from "@/lib/types";
+import { useToast } from "@/components/ui/Toast";
 
 function SpringLevelBar({ value, max, color }: { value: number; max: number; color: string }) {
   const reduce = useReduceMotion();
@@ -52,6 +54,7 @@ export default function Progress() {
   const d = useDay();
   const { p, today } = d;
   const c = useThemeColors();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const data = p.prefs.density === "data";
@@ -83,11 +86,11 @@ export default function Progress() {
     setExporting(true);
     try {
       const body = format === "csv" ? formatActivityCsv(p.completions, p.healthLogs ?? []) : formatActivityJson(p.completions, p.healthLogs ?? []);
-      const uri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "") + "lifemaxxing-activity." + format;
-      await FileSystem.writeAsStringAsync(uri, body, { encoding: FileSystem.EncodingType.UTF8 });
-      Alert.alert("Export ready", "Saved locally as lifemaxxing-activity." + format);
+      const filename = `lifemaxxing-activity.${format}`;
+      await downloadActivityFile(body, format);
+      toast.show({ message: `${filename} is ready to share.` });
     } catch {
-      Alert.alert("Export unavailable", "Your data is still stored locally on this device.");
+      toast.show({ message: "The export could not be created. Your data is still saved on this device." });
     } finally {
       setExporting(false);
     }
@@ -136,12 +139,12 @@ export default function Progress() {
       <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
         <SectionTitle>Health & activity trend</SectionTitle>
         <T size={15} tone="muted">Your local logs and completed activities, by day.</T>
-        <View className="flex-row items-end" style={{ height: 116, gap: 8 }}>
+        {p.completions.length || (p.healthLogs ?? []).length ? <View className="flex-row items-end" style={{ height: 116, gap: 8 }}>
           {weekKeys(today).map((key) => {
             const minutes = p.completions.filter((x) => x.date === key).reduce((sum, x) => sum + x.minutes, 0) + (p.healthLogs ?? []).filter((x) => x.date === key).reduce((sum, x) => sum + (x.minutes ?? 0), 0);
             return <View key={key} accessible accessibilityLabel={key + ": " + minutes + " minutes"} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 6 }}><View style={{ width: "100%", minHeight: 6, height: Math.max(6, Math.min(92, minutes * 2)), borderRadius: 8, backgroundColor: c.primary, opacity: 0.78 }} /><T size={12} tone="muted">{key.slice(5)}</T></View>;
           })}
-        </View>
+        </View> : <T size={15} tone="muted">Your week will take shape here when you log an activity or finish a session.</T>}
       </View>
 
       <View className="mt-group">
@@ -232,6 +235,8 @@ export default function Progress() {
       </ScrollView>
       <Modal visible={logOpen} transparent animationType="slide" onRequestClose={() => setLogOpen(false)}>
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.34)" }}>
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ maxHeight: "92%" }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}>
           <View className="rounded-card bg-card p-inset" style={{ gap: 12, paddingBottom: insets.bottom + 20 }}>
             <T size={22} display>Log something real.</T>
             <View className="flex-row flex-wrap" style={{ gap: 8 }}>
@@ -241,13 +246,15 @@ export default function Progress() {
                 </Pressable>
               ))}
             </View>
-            <TextInput value={logMinutes} onChangeText={setLogMinutes} keyboardType="number-pad" placeholder="Minutes" placeholderTextColor={c.mutedForeground} className="min-h-[52px] rounded-control bg-secondary px-inset text-foreground" />
-            <TextInput value={logNote} onChangeText={setLogNote} placeholder="Optional note" placeholderTextColor={c.mutedForeground} className="min-h-[52px] rounded-control bg-secondary px-inset text-foreground" />
+            <Input accessibilityLabel="Minutes" value={logMinutes} onChangeText={setLogMinutes} keyboardType="number-pad" placeholder="Minutes" placeholderTextColor={c.mutedForeground} className="min-h-[52px] bg-secondary" />
+            <Input accessibilityLabel="Optional note" value={logNote} onChangeText={setLogNote} placeholder="Optional note" placeholderTextColor={c.mutedForeground} className="min-h-[52px] bg-secondary" />
             <View className="flex-row" style={{ gap: 8 }}>
               <View style={{ flex: 1 }}><Pressable onPress={() => setLogOpen(false)} className="min-h-[52px] justify-center rounded-control bg-secondary px-inset"><T weight="600">Cancel</T></Pressable></View>
               <View style={{ flex: 1 }}><Pressable onPress={saveLog} className="min-h-[52px] justify-center rounded-control bg-primary px-inset"><T weight="600" tone="onPrimary">Save log</T></Pressable></View>
             </View>
           </View>
+          </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </>
