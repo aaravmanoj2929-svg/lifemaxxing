@@ -35,17 +35,17 @@
     --destructive: 179 38 26;
     --destructive-foreground: 255 255 255;
 
-    --radius-control: 14px;
-    --radius-card: 20px;
+    --radius-control: 12px;
+    --radius-card: 22px;
     --radius-dock: 28px;
-    --radius-sheet: 32px;
+    --radius-sheet: 28px;
     --radius-pill: 9999px;
   }
 
   .dark:root {
-    --background: 16 13 11;
+    --background: 25 21 19;
     --foreground: 243 234 221;
-    --card: 26 21 18;
+    --card: 36 30 27;
     --card-elevated: 36 30 26;
     --card-foreground: 243 234 221;
     --secondary: 48 39 35;

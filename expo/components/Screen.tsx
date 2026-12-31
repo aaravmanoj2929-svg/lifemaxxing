@@ -7,11 +7,12 @@ import { useThemeColors } from "@/lib/theme";
 
 import { Input } from "./ui/Input";
 import { T } from "./T";
+import { Wash } from "./Wash";
 
-type Props = { children: ReactNode; sheet?: boolean; bottom?: number; footer?: ReactNode };
+type Props = { children: ReactNode; sheet?: boolean; bottom?: number; footer?: ReactNode; wash?: boolean };
 
 /** A scrolling screen under the native bar: one readable column, keyboard-safe, room beneath its last item. */
-export function Screen({ children, sheet, bottom = 0, footer }: Props) {
+export function Screen({ children, sheet, bottom = 0, footer, wash = true }: Props) {
   const insets = useSafeAreaInsets();
   const c = useThemeColors();
   const scroll = (
@@ -20,16 +21,22 @@ export function Screen({ children, sheet, bottom = 0, footer }: Props) {
       automaticallyAdjustKeyboardInsets={sheet}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
-      style={{ backgroundColor: c.background }}
+      style={{ flex: 1, backgroundColor: "transparent" }}
       contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 32 + bottom }]}
     >
       {children}
     </ScrollView>
   );
-  if (sheet) return scroll;
+  const body = (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      {wash ? <Wash /> : null}
+      {scroll}
+    </View>
+  );
+  if (sheet) return body;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      {scroll}
+      {body}
       {footer}
     </KeyboardAvoidingView>
   );
