@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Meter, ProgressRing } from "@/components/native";
-import { PrimaryButton, SectionTitle } from "@/components/parts";
+import { SectionTitle } from "@/components/parts";
 import { T } from "@/components/T";
 import { MonthGrid, type DayMark } from "@/components/ui/MonthGrid";
 import { Week } from "@/components/Week";
