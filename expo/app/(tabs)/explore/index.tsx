@@ -106,7 +106,8 @@ export default function Explore() {
                 <DomainArt domain={dom} style={{ width: itemWidth, height: itemWidth * (columns > 2 ? 0.8 : 1) }} />
                 <View style={{ gap: 2 }}>
                   <T weight="600">{dom.short}</T>
-                  <T size={13} tone="muted">{dom.blurb}</T>                </View>
+                  <T size={13} tone="muted">{dom.blurb}</T>
+                </View>
               </Pressable>
             );
           })}

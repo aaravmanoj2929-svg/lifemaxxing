@@ -175,7 +175,7 @@ export default function Progress() {
         <SectionTitle>Weekly review</SectionTitle>
         <Pressable accessibilityRole="button" onPress={() => router.push("/review")} className="min-h-[52px] flex-row items-center justify-between rounded-card bg-card px-inset active:opacity-70">
           <View style={{ flex: 1, paddingVertical: 12 }}>
-            <T weight="600">Weekly review</T>
+            <T weight="600">Review your week</T>
             <T size={13} tone="muted">{p.reviews.length ? `Last done ${keyToDate(p.reviews[p.reviews.length - 1].date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "Look back and set up next week"}</T>
           </View>
           <SymbolView {...symbolProps("chevron.right")} size={14} tintColor={c.mutedForeground} />
