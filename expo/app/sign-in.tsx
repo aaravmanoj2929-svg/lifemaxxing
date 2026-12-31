@@ -236,13 +236,7 @@ export default function SignIn() {
           <View
             className="rounded-card bg-card p-inset"
             style={{
-              borderWidth: 1,
-              borderColor: "rgba(143, 58, 11, 0.35)",
-              shadowColor: "#000",
-              shadowOpacity: 0.18,
-              shadowRadius: 28,
-              shadowOffset: { width: 0, height: 14 },
-              elevation: 8,
+              ...c.shadow,
             }}
           >
             {body}

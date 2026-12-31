@@ -24,7 +24,7 @@ export default function Appearance() {
     <Screen>
       <View>
         <DomainArt domain={sample} style={{ height: 150 }} />
-        <Glass style={{ position: "absolute", left: 12, right: 12, bottom: 12, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12 }}>
+        <Glass inset={6} style={{ position: "absolute", left: 12, right: 12, bottom: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
           <T size={15} weight="600">Controls float on glass</T>
           <T size={13} tone="muted">{prefs.reduceTransparency ? "Solid, because Reduce transparency is on" : prefs.glass === "clear" ? "Clear: more of the picture shows through" : "Regular: more opaque, easier to read"}</T>
         </Glass>

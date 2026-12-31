@@ -294,13 +294,7 @@ export default function Today() {
             gap: 6,
             paddingHorizontal: 20,
             paddingVertical: 18,
-            borderWidth: 1,
-            borderColor: "rgba(230, 109, 31, 0.36)",
-            shadowColor: "#000",
-            shadowOpacity: 0.16,
-            shadowRadius: 24,
-            shadowOffset: { width: 0, height: 12 },
-            elevation: 7,
+            ...c.shadow,
           }}
         >
           <View className="flex-row items-center" style={{ gap: 8, marginBottom: 2 }}>
