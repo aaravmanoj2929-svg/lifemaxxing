@@ -6,7 +6,7 @@ import Animated, { LinearTransition, useAnimatedStyle, useSharedValue, withSprin
 
 import { PressScale } from "@/components/PressScale";
 import { innerRadius, radius } from "@/lib/radius";
-import { success, tick } from "@/lib/haptics";
+import { tick } from "@/lib/haptics";
 import { tempo, useReduceMotion } from "@/lib/motion";
 import { domainOf, useProfile } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
@@ -49,7 +49,6 @@ export function QuestRow({ activity, done, onToggle, note, picture, strong, trai
 
   const toggle = () => {
     if (done) tick();
-    else success();
     onToggle?.();
   };
 

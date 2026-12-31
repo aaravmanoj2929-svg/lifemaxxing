@@ -51,6 +51,7 @@ export default function Today() {
 
   const planned = planMinutes(plan.map((a) => a.id), d.all);
   const allDone = plan.length > 0 && plan.every((a) => done.has(a.id));
+  const orderedPlan = [...plan].sort((a, b) => Number(done.has(a.id)) - Number(done.has(b.id)));
   const session = p.session ? d.byId.get(p.session.activityId) : undefined;
 
   const quests = (large: boolean) => {
@@ -89,7 +90,7 @@ export default function Today() {
             {d.lighter ? `Lighter day: ${minutesText(planned)} planned.` : `${minutesText(planned)} planned of your ${minutesText(prefs.dailyMinutes)}.`}
           </T>
         )}
-        {plan.map((a, i) => {
+        {orderedPlan.map((a, i) => {
           const isNext = a.id === d.next?.id;
           return (
             <Fragment key={a.id}>
@@ -295,7 +296,6 @@ export default function Today() {
       <Wash offset={reduceMotion ? undefined : scrollOffset} />
       <HeaderActions actions={[{ icon: "slider.horizontal.3", label: "Adjust my plan", onPress: () => router.push("/plan") }]} />
       <Animated.ScrollView ref={scrollRef} scrollEventThrottle={16} style={{ backgroundColor: "transparent" }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
-        
         <Animated.View
           entering={enter(0)}
           className="px-margin"
