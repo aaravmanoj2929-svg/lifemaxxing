@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { Fragment, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -32,6 +33,9 @@ export default function Today() {
   const clearance = useTabBarClearance();
   const enter = useEntrance("today");
   const c = useThemeColors();
+  // iOS insets the scroll view under its see-through bar by itself; elsewhere the screen clears the bar.
+  const header = useHeaderHeight();
+  const top = Platform.OS === "ios" ? 8 : header + 8;
   const minimal = prefs.density === "minimal";
   const data = prefs.density === "data";
 
@@ -284,27 +288,14 @@ export default function Today() {
 
   return (
     <View className="flex-1 bg-background">
-      <Wash />
-      <HeaderActions actions={[{ icon: "slider.horizontal.3", label: "Adjust my plan", onPress: () => router.push("/plan") }]} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: top, paddingBottom: clearance + insets.bottom + 32 }]}>
         <Animated.View
           entering={enter(0)}
           className="mx-margin overflow-hidden rounded-card bg-card"
-          style={{
-            gap: 6,
-            paddingHorizontal: 20,
-            paddingVertical: 18,
-            borderWidth: 1,
-            borderColor: "rgba(230, 109, 31, 0.36)",
-            shadowColor: "#000",
-            shadowOpacity: 0.16,
-            shadowRadius: 24,
-            shadowOffset: { width: 0, height: 12 },
-            elevation: 7,
-          }}
+          style={{ gap: 6, paddingHorizontal: 20, paddingVertical: 18, borderWidth: 1, borderColor: c.border }}
         >
           <View className="flex-row items-center" style={{ gap: 8, marginBottom: 2 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#f07929" }} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
             <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.6 }}>
               TODAY / SMALL WINS
             </T>

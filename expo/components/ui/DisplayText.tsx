@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PixelRatio, Platform, StyleSheet, Text, type TextProps, type TextStyle, View } from "react-native";
 
-import { useAppColorScheme } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 
 export type DisplayWeight = "100" | "200" | "300" | "400" | "500" | "600" | "700" | "800" | "900";
 export type DisplayTone = "default" | "muted" | "accent";
@@ -10,20 +10,6 @@ export type DisplayTone = "default" | "muted" | "accent";
 const FIT_SLACK = Platform.OS === "android" ? 0.98 : 1;
 /** How far the phone may shrink a fitted line that still does not fit. */
 const MIN_FIT_SCALE = 0.1;
-
-// Synced with global.css foreground, muted-foreground, and primary tokens.
-const TONE_COLORS = {
-  dark: {
-    default: "#F3EADD",
-    muted: "#B8A999",
-    accent: "#EB8C44",
-  },
-  light: {
-    default: "#2A2522",
-    muted: "#6B5F54",
-    accent: "#934313",
-  },
-} as const;
 
 /** The natural width of one line, by everything that sets it. */
 const widths = new Map<string, number>();
@@ -61,8 +47,8 @@ export function DisplayText({
   style,
   ...rest
 }: DisplayTextProps) {
-  const scheme = useAppColorScheme();
-  const defaultColor = TONE_COLORS[scheme === "dark" ? "dark" : "light"][tone];
+  const c = useThemeColors();
+  const defaultColor = tone === "muted" ? c.mutedForeground : tone === "accent" ? c.primary : c.foreground;
   const text = String(children);
   const lineHeight = (StyleSheet.flatten(style) as TextStyle | undefined)?.lineHeight;
   const fitted = fit && text.length > 0;
