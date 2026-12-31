@@ -289,16 +289,15 @@ export default function Today() {
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
         <Animated.View
           entering={enter(0)}
-          className="mx-margin overflow-hidden rounded-card bg-card"
+          className="mx-margin"
           style={{
             gap: 6,
             paddingHorizontal: 20,
             paddingVertical: 18,
-            ...c.shadow,
           }}
         >
           <View className="flex-row items-center" style={{ gap: 8, marginBottom: 2 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#f07929" }} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
             <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.6 }}>
               TODAY / SMALL WINS
             </T>

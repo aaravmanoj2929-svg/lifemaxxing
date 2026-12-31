@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { HeaderActions } from "@/components/native";
 import { Chip, DomainArt } from "@/components/parts";
+import { Wash } from "@/components/Wash";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { Input } from "@/components/ui/Input";
@@ -92,8 +93,6 @@ export default function Explore() {
       ) : (
         <View className="flex-row flex-wrap px-margin" style={{ gap: 12, rowGap: 20 }}>
           {tiles.map((dom) => {
-            const acts = visible.filter((a) => a.domain === dom.id);
-            const mins = acts.map((a) => a.minutes);
             const chosen = p.prefs.domains.includes(dom.id);
             return (
               <Pressable
@@ -107,11 +106,7 @@ export default function Explore() {
                 <DomainArt domain={dom} style={{ width: itemWidth, height: itemWidth * (columns > 2 ? 0.8 : 1) }} />
                 <View style={{ gap: 2 }}>
                   <T weight="600">{dom.short}</T>
-                  <T size={13} tone="muted">{dom.blurb}</T>
-                  <T size={13} tone={chosen ? "primary" : "muted"} weight={chosen ? "600" : "400"}>
-                    {chosen ? "Yours · " : ""}{acts.length ? `${acts.length} activities, ${minutesText(Math.min(...mins))} to ${minutesText(Math.max(...mins))}` : "Add your own activities"}
-                  </T>
-                </View>
+                  <T size={13} tone="muted">{dom.blurb}</T>                </View>
               </Pressable>
             );
           })}
@@ -122,8 +117,10 @@ export default function Explore() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <Wash />
       <HeaderActions actions={[{ icon: "shuffle", label: "Surprise me", onPress: surprise }]} />
       <FlatList
+        style={{ backgroundColor: "transparent" }}
         data={results}
         keyExtractor={(a) => a.id}
         contentInsetAdjustmentBehavior="automatic"

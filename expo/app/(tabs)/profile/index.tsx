@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Group, QuietButton, Row } from "@/components/parts";
 import { T } from "@/components/T";
+import { Wash } from "@/components/Wash";
 import { useToast } from "@/components/ui/Toast";
 import { useAccount } from "@/lib/auth";
 import { useDay } from "@/lib/hooks";
@@ -29,10 +30,12 @@ export default function ProfileTab() {
   const title = (g: string) => <T size={15} tone="muted" style={{ marginBottom: 8, marginLeft: 16 }}>{g}</T>;
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 16, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
-      <View style={{ paddingHorizontal: 4, gap: 2 }}>
+    <View className="flex-1 bg-background">
+      <Wash />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: "transparent" }} contentContainerStyle={[readable, { paddingHorizontal: 16, paddingTop: 24, paddingBottom: clearance + insets.bottom + 32 }]}>
+      <View style={{ paddingHorizontal: 4, gap: 4 }}>
         <T size={28} display>{p.prefs.name || "You"}</T>
-        <T tone="muted">Level {d.level.level} · {archetypes[p.prefs.archetype].name}{p.sample ? " · example" : ""}</T>
+        <T size={15} serif tone="muted">Level {d.level.level} · {archetypes[p.prefs.archetype].name}{p.sample ? " · example" : ""}</T>
       </View>
 
       <View className="mt-group">
@@ -126,6 +129,7 @@ export default function ProfileTab() {
           </View>
         ) : null}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }

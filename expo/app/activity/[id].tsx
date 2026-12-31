@@ -192,7 +192,7 @@ export default function ActivityScreen() {
     <Screen bottom={96} footer={footer}>
       <Stack.Screen options={{ title: "" }} />
       <HeaderActions actions={[{ icon: fav ? "star.fill" : "star", label: fav ? "Remove favourite" : "Favourite", onPress: () => toggleFavourite(id) }]} />
-      <DomainArt domain={domain} style={{ height: 168 }} />
+      <DomainArt domain={domain} rounded={0} style={{ height: 220, marginHorizontal: -20, borderWidth: 0 }} />
       <View style={{ gap: 4, marginTop: 16 }}>
         <T size={15} tone="muted">{domain.name}</T>
         <T size={28} display accessibilityRole="header">{a.title}</T>
@@ -201,11 +201,11 @@ export default function ActivityScreen() {
       {reason && p.prefs.domains.includes(a.domain) ? <T size={15} tone="muted" style={{ marginTop: 12 }}>{reason}</T> : null}
       {runner}
 
-      <View className="mt-group overflow-hidden rounded-card bg-card">
+      <View className="mt-inset overflow-hidden rounded-card bg-card">
         {facts.map(([k, v], i) => (
           <View key={k}>
             {i > 0 ? <View className="ml-inset h-hairline bg-border" /> : null}
-            <View className="min-h-[44px] flex-row items-center gap-item px-inset py-stack">
+            <View className="min-h-[40px] flex-row items-center gap-item px-inset py-stack">
               <T size={15} tone="muted" style={{ width: 88 }}>{k}</T>
               <T size={15} style={{ flex: 1 }}>{v}</T>
             </View>

@@ -1,25 +1,50 @@
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useState } from "react";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { Alert, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
-import { Meter, ProgressRing } from "@/components/native";
+import { ProgressRing } from "@/components/native";
 import { SectionTitle } from "@/components/parts";
 import { T } from "@/components/T";
 import { MonthGrid, type DayMark } from "@/components/ui/MonthGrid";
 import { Week } from "@/components/Week";
 import { keyToDate, milestones, skillStep, weekKeys } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
+import { useReduceMotion } from "@/lib/motion";
 import { readable } from "@/lib/layout";
 import { addHealthLog, domainOf, logFocusBlock } from "@/lib/store";
 import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
 import * as FileSystem from "expo-file-system/legacy";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
+import { Wash } from "@/components/Wash";
 import { minutesText } from "@/lib/words";
 import type { HealthLogKind } from "@/lib/types";
+
+function SpringLevelBar({ value, max, color }: { value: number; max: number; color: string }) {
+  const reduce = useReduceMotion();
+  const progress = useSharedValue(0);
+  const target = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+
+  useEffect(() => {
+    progress.value = reduce ? target : withSpring(target, { dampingRatio: 1, duration: 420 });
+  }, [progress, reduce, target]);
+
+  const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
+      style={{ height: 10, borderRadius: 5, backgroundColor: "rgba(0,0,0,0.10)", overflow: "hidden" }}
+    >
+      <Animated.View style={[{ height: 10, borderRadius: 5, backgroundColor: color }, fill]} />
+    </View>
+  );
+}
 
 export default function Progress() {
   const d = useDay();
@@ -85,8 +110,18 @@ export default function Progress() {
 
   return (
     <>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
+      <Wash />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: "transparent" }} contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
       <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />
+
+      <View className="mt-inset" style={{ gap: 12 }}>
+        <SectionTitle>{`Level ${d.level.level}`}</SectionTitle>
+        <SpringLevelBar value={d.level.into} max={d.level.span} color={c.primary} />
+        <T size={15} tone="muted">
+          {p.completions.length} activities and {minutesText(totalMinutes)} so far.
+          {p.prefs.streaks && d.run > 0 ? ` ${d.run} active ${d.run === 1 ? "day" : "days"} in your current run, rest days included.` : ""}
+        </T>
+      </View>
 
       <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
         <SectionTitle>Momentum</SectionTitle>
