@@ -14,8 +14,10 @@ import { T } from "./T";
 /** Inset grouped rows on one surface, hairlines between them starting at the text edge. */
 export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const items = Children.toArray(children).filter(Boolean);
+  const { shadow } = useThemeColors();
+  const depthStyle = { borderRadius: radius.card, ...shadow } as ViewStyle;
   return (
-    <View className="overflow-hidden rounded-card bg-card" style={[{ borderRadius: radius.card }, style]}>
+    <View className="overflow-hidden rounded-card bg-card" style={[depthStyle, style]}>
       {items.map((child, i) => (
         <View key={i}>
           {i > 0 ? <View className="ml-inset h-hairline bg-border" /> : null}
@@ -63,7 +65,7 @@ export function Row({ title, detail, value, icon, onPress, destructive, selected
 
 export function SectionTitle({ children, action }: { children: string; action?: { label: string; onPress: () => void } }) {
   return (
-    <View className="mb-item flex-row items-end justify-between">
+    <View className="mb-stack flex-row items-end justify-between">
       <T size={22} display accessibilityRole="header" caps style={{ flex: 1 }}>{children}</T>
       {action ? (
         <Pressable accessibilityRole="button" hitSlop={12} onPress={action.onPress} className="active:opacity-60">

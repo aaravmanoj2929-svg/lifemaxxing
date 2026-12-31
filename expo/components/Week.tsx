@@ -1,7 +1,11 @@
-import { View } from "react-native";
+import { useEffect } from "react";
+import { type StyleProp, View, type ViewStyle } from "react-native";
 
 import { ProgressRing } from "@/components/native";
 import { keyToDate, type DayStat } from "@/lib/engine";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+
+import { tempo, useReduceMotion } from "@/lib/motion";
 import { useThemeColors, useThemeStyle } from "@/lib/theme";
 import type { Density } from "@/lib/types";
 
@@ -57,7 +61,7 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
         {stats.map((s, i) => (
           <View key={s.key} style={{ flex: 1, gap: 6 }}>
             <View style={{ aspectRatio: 1, borderRadius: 6, backgroundColor: c.secondary, overflow: "hidden" }}>
-              <View style={{ flex: 1, backgroundColor: c.primary, opacity: s.minutes ? 0.25 + 0.75 * Math.min(1, s.minutes / peak) : 0 }} />
+              <AnimatedHeight height={s.minutes ? 100 : 0} style={{ flex: 1, backgroundColor: c.primary, opacity: s.minutes ? 0.25 + 0.75 * Math.min(1, s.minutes / peak) : 0 }} />
             </View>
             {number(s)}
             {label(i, s)}
@@ -77,7 +81,7 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
             <View key={s.key} style={{ flex: 1, gap: 6 }}>
               {number(s)}
               <View style={{ height, justifyContent: "flex-end" }}>
-                <View style={{ height: h, borderRadius: 2, backgroundColor: s.count ? c.primary : c.secondary }} />
+                <AnimatedHeight height={h} style={{ borderRadius: 2, backgroundColor: s.count ? c.primary : c.secondary }} />
               </View>
               {label(i, s)}
             </View>
@@ -94,7 +98,7 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
             <View key={s.key} style={{ flex: 1, alignItems: "center", gap: 6 }}>
               {number(s)}
               <View style={{ height: 44, justifyContent: "flex-end" }}>
-                <View style={{ width: d, height: d * 0.82, borderRadius: d, backgroundColor: s.minutes ? c.primary : c.secondary }} />
+                <AnimatedHeight height={d * 0.82} style={{ width: d, borderRadius: d, backgroundColor: s.minutes ? c.primary : c.secondary }} />
               </View>
               {label(i, s)}
             </View>
@@ -109,7 +113,7 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
           <View key={s.key} style={{ flex: 1, gap: 6 }}>
             {number(s)}
             <View style={{ height, justifyContent: "flex-end", borderBottomWidth: 0.5, borderColor: c.border }}>
-              <View style={{ height: s.minutes ? Math.max(4, (s.minutes / peak) * height) : 0, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: c.primary }} />
+              <AnimatedHeight height={s.minutes ? Math.max(4, (s.minutes / peak) * height) : 0} style={{ borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: c.primary }} />
             </View>
             {label(i, s)}
           </View>

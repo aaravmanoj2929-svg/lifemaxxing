@@ -4,13 +4,14 @@ import { View, type ViewStyle } from "react-native";
 
 import { innerRadius, radius } from "@/lib/radius";
 import { useProfile } from "@/lib/store";
-import { useThemeColors } from "@/lib/theme";
+import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 
 import type { GlassProps } from "./Glass";
 
 export function Glass({ style, children, inset = 0 }: GlassProps) {
   const c = useThemeColors();
   const { reduceTransparency, glass } = useProfile().prefs;
+  const dark = useAppColorScheme() === "dark";
   const depth = c.shadow;
   const depthStyle = { ...depth } as ViewStyle;
   const cornerRadius = innerRadius(radius.hero, inset);
@@ -19,13 +20,13 @@ export function Glass({ style, children, inset = 0 }: GlassProps) {
   }
   if (isLiquidGlassAvailable()) {
     return (
-      <GlassView glassEffectStyle={glass} style={[{ borderRadius: cornerRadius, ...depthStyle }, style]}>
+      <GlassView glassEffectStyle={glass} tintColor={c.card} style={[{ borderRadius: cornerRadius, ...depthStyle }, style]}>
         {children}
       </GlassView>
     );
   }
   return (
-    <BlurView tint={glass === "clear" ? "systemUltraThinMaterial" : "systemThinMaterial"} style={[{ overflow: "hidden", borderRadius: cornerRadius, ...depthStyle }, style]}>
+    <BlurView tint={dark ? "dark" : "light"} style={[{ overflow: "hidden", borderRadius: cornerRadius, ...depthStyle }, style]}>
       {children}
     </BlurView>
   );

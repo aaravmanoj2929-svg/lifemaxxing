@@ -23,11 +23,14 @@ export function Glass({ style, children, inset = 0 }: GlassProps) {
     return <View style={[{ backgroundColor: c.card, borderRadius: cornerRadius, ...depthStyle }, style]}>{children}</View>;
   }
   const clear = glass === "clear";
+  const tint = `${c.card}${clear ? dark ? "99" : "b8" : dark ? "cc" : "d9"}`;
   const material = {
-    backgroundColor: dark ? `rgba(40,40,44,${clear ? 0.42 : 0.72})` : `rgba(255,255,255,${clear ? 0.4 : 0.74})`,
+    backgroundColor: tint,
     borderWidth: depth.borderWidth,
     borderColor: depth.borderColor,
     borderRadius: cornerRadius,
+    borderTopWidth: 1,
+    borderTopColor: dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.72)",
     shadowColor: depth.shadowColor,
     shadowOpacity: depth.shadowOpacity,
     shadowRadius: depth.shadowRadius,

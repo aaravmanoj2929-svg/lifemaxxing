@@ -30,13 +30,14 @@ export function T({ size = 18, tone = "default", weight, display, serif, italic,
     tone === "muted" ? c.mutedForeground : tone === "primary" ? c.primary : tone === "onPrimary" ? c.primaryForeground : tone === "destructive" ? c.destructive : c.foreground;
   const upper = caps && t.caps;
   // A loaded face carries its own weight; asking for one on top makes Android draw a false bold.
+  const running = serif || !display;
   const family = upper
     ? undefined
     : italic
       ? t.fonts.italic
       : display
         ? t.fonts.title
-        : serif
+        : running
           ? Number(weight ?? 400) >= 600 ? t.fonts.strong : t.fonts.text
           : undefined;
   return (
@@ -45,7 +46,7 @@ export function T({ size = 18, tone = "default", weight, display, serif, italic,
       style={[
         {
           fontSize: upper ? Math.round(fontSize * 0.82) : fontSize,
-          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.4)),
+          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.42)),
           color,
           fontWeight: family ? "normal" : (weight ?? (upper ? "600" : "400")),
           fontFamily: family,

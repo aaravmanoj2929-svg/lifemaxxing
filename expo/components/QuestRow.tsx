@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Pressable, View } from "react-native";
 
+import { innerRadius, radius } from "@/lib/radius";
 import { domainOf, useProfile } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
@@ -52,9 +53,9 @@ export function QuestRow({ activity, done, onToggle, note, picture, strong, trai
         onPress={() => router.push({ pathname: "/activity/[id]", params: { id: activity.id } })}
         className="min-h-[52px] flex-1 flex-row items-center gap-item py-item active:opacity-60"
       >
-        {picture ? <DomainArt domain={domain} rounded={12} style={{ width: 56, height: 56 }} /> : null}
+        {picture ? <DomainArt domain={domain} rounded={innerRadius(radius.card, 8)} style={{ width: 56, height: 56 }} /> : null}
         <View style={{ flex: 1, gap: 2 }}>
-          <T weight={strong ? "600" : "400"} tone={done ? "muted" : "default"} style={done ? { textDecorationLine: "line-through" } : undefined}>
+          <T size={strong ? 18 : 16} weight={strong ? "700" : "600"} tone={done ? "muted" : "default"} style={done ? { textDecorationLine: "line-through" } : undefined}>
             {activity.title}
           </T>
           <T size={13} tone="muted">{note ?? domain.short}</T>
