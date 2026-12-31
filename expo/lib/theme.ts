@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { type ColorValue, DynamicColorIOS, Platform, StyleSheet } from "react-native";
 
 import { useProfile } from "./store";
-import { resolveHeadline, resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
+import { burnt, resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
 
 export { innerRadius, radius } from "./radius";
 
@@ -19,42 +19,7 @@ export const hairline = StyleSheet.hairlineWidth;
 export const palette = { light: themes.universal.light, dark: themes.universal.dark } as const;
 
 export type ColorScheme = keyof typeof palette;
-
-export type ThemeDepth = {
-  borderWidth: number;
-  borderColor: string;
-  shadowColor: string;
-  shadowOpacity: number;
-  shadowRadius: number;
-  shadowOffset: { width: 0; height: number };
-  elevation: number;
-  boxShadow: string;
-};
-
-const shadowByScheme: Record<ColorScheme, ThemeDepth> = {
-  light: {
-    borderWidth: 0.5,
-    borderColor: "rgba(42,37,34,0.10)",
-    shadowColor: "#2a2522",
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
-    boxShadow: "0 8px 24px rgba(42,37,34,0.12)",
-  },
-  dark: {
-    borderWidth: 0.5,
-    borderColor: "rgba(255,255,255,0.12)",
-    shadowColor: "#000000",
-    shadowOpacity: 0.28,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-    boxShadow: "0 8px 24px rgba(0,0,0,0.36)",
-  },
-};
-
-export type ThemeColors = Tokens & { shadow: ThemeDepth };
+export type ThemeColors = Tokens;
 
 /** The active profile's theme, accent and appearance; switching profile switches all three. */
 export function useThemeConfig(): ThemeConfig {
@@ -73,11 +38,9 @@ export function useWash(): Wash {
   return useMemo(() => resolveWash(cfg, scheme), [cfg, scheme]);
 }
 
-/** The display headline color from the active theme and accent palette. */
+/** The burnt orange for serif headlines, for the appearance in use. */
 export function useBurnt(): string {
-  const cfg = useThemeConfig();
-  const scheme = useAppColorScheme();
-  return resolveHeadline(cfg, scheme);
+  return burnt[useAppColorScheme()];
 }
 
 // NativeWind's store is what `dark:` utilities read, so hook colors and utilities cannot disagree.
@@ -88,7 +51,7 @@ export function useAppColorScheme(): ColorScheme {
 export function useThemeColors(): ThemeColors {
   const cfg = useThemeConfig();
   const scheme = useAppColorScheme();
-  return useMemo(() => ({ ...resolveTokens(cfg, scheme), shadow: shadowByScheme[scheme] }), [cfg, scheme]);
+  return useMemo(() => resolveTokens(cfg, scheme), [cfg, scheme]);
 }
 
 /**

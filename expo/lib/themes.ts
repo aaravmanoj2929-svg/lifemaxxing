@@ -201,10 +201,8 @@ export function tokenVars(t: Tokens): Record<string, string> {
   };
 }
 
-/** The active theme/accent primary is also the display headline color, keeping titles inside the chosen palette. */
-export function resolveHeadline(cfg: ThemeConfig, scheme: "light" | "dark"): string {
-  return resolveTokens(cfg, scheme).primary;
-}
+/** The burnt orange the app's serif headlines are set in; dark enough for milky paper, light enough for night. */
+export const burnt = { light: "#8f3a0b", dark: "#f2a562" } as const;
 
 export type Wash = { colors: [string, string, string]; glow: string; flat: boolean };
 

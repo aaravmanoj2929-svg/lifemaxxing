@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { TextInput, type TextInputInstance, type TextInputProps } from "react-native";
 
+import { radius } from "@/lib/radius";
 import { cn } from "@/lib/utils";
 
 interface InputProps extends TextInputProps {
@@ -17,6 +18,7 @@ export function Input({ className, ref, ...props }: InputProps) {
         className,
       )}
       {...props}
+      style={[{ borderRadius: radius.control }, props.style]}
     />
   );
 }
