@@ -12,16 +12,17 @@ import { Input } from "@/components/ui/Input";
 import { domains } from "@/lib/domains";
 import { useDay } from "@/lib/hooks";
 import { readable, useColumns } from "@/lib/layout";
-import { domainOf } from "@/lib/store";
+import { domainOf, setPrefs } from "@/lib/store";
+import { isActivityRelevant } from "@/lib/engine";
 import { minutesText } from "@/lib/words";
 
-type Filter = "all" | "quick" | "beginner" | "favourites" | "saved" | "mine";
+type Filter = "all" | "quick" | "study" | "focus" | "saved" | "mine";
 const filters: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "quick", label: "10 min or less" },
-  { id: "beginner", label: "Beginner" },
-  { id: "favourites", label: "Favourites" },
-  { id: "saved", label: "Saved for later" },
+  { id: "all", label: "For you" },
+  { id: "quick", label: "Quick ≤10 min" },
+  { id: "study", label: "Study" },
+  { id: "focus", label: "Focus" },
+  { id: "saved", label: "Saved" },
   { id: "mine", label: "My own" },
 ];
 
@@ -34,31 +35,48 @@ export default function Explore() {
   const clearance = useTabBarClearance();
   const { columns, width: itemWidth } = useColumns(160);
   const searching = query.trim() !== "" || filter !== "all";
+  const visible = useMemo(() => d.all.filter((a) => isActivityRelevant(a, p.prefs)), [d.all, p.prefs]);
 
   const results = useMemo(() => {
     if (!searching) return [];
     const q = query.trim().toLowerCase();
-    return d.all.filter((a) => {
+    return visible.filter((a) => {
       if (filter === "quick" && a.minutes > 10) return false;
-      if (filter === "beginner" && !a.levels.includes("new")) return false;
-      if (filter === "favourites" && !p.favourites.includes(a.id)) return false;
+      if (filter === "study" && a.domain !== "academics") return false;
+      if (filter === "focus" && a.domain !== "focus") return false;
       if (filter === "saved" && !p.saved.includes(a.id)) return false;
       if (filter === "mine" && !a.custom) return false;
       if (!q) return true;
       const dom = domainOf(p, a.domain);
       return `${a.title} ${a.benefit} ${dom.name}`.toLowerCase().includes(q);
     });
-  }, [d.all, filter, p, query, searching]);
+  }, [filter, p, query, searching, visible]);
 
   const surprise = () => {
-    const pool = d.all.filter((a) => !p.dismissed.includes(a.id));
+    const pool = visible.filter((a) => !p.dismissed.includes(a.id));
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) router.push({ pathname: "/activity/[id]", params: { id: pick.id } });
   };
 
   const tiles = [...domains, ...p.customDomains.map((c) => domainOf(p, c.id))];
+  const ready = d.ranked[0]?.activity;
   const header = (
     <View>
+      <View className="px-margin" style={{ gap: 6, marginBottom: 12 }}>
+        <T size={28} display accessibilityRole="header">Explore what fits.</T>
+        <T tone="muted">{p.prefs.lifeStage === "school" || p.prefs.lifeStage === "university" ? "Study, focus, rest, and small wins for your actual week." : "Find one useful thing to do next."}</T>
+        <View className="flex-row" style={{ gap: 8, marginTop: 6 }}>
+          <Chip label="For you" selected={!p.prefs.showAllActivities} onPress={() => setPrefs({ showAllActivities: false })} />
+          <Chip label="Show all areas" selected={p.prefs.showAllActivities} onPress={() => setPrefs({ showAllActivities: true })} />
+        </View>
+      </View>
+      {!searching && ready ? (
+        <Pressable onPress={() => router.push({ pathname: "/activity/[id]", params: { id: ready.id } })} className="mx-margin mb-inset rounded-card bg-primary p-inset active:opacity-85">
+          <T size={13} tone="onPrimary">READY TO DO NOW</T>
+          <T size={22} weight="600" tone="onPrimary" style={{ marginTop: 4 }}>{ready.title}</T>
+          <T size={15} tone="onPrimary" style={{ opacity: 0.82 }}>{minutesText(ready.minutes)} · {ready.benefit}</T>
+        </Pressable>
+      ) : null}
       <View className="px-margin">
         <Input accessibilityLabel="Search activities" placeholder="Search activities" value={query} onChangeText={setQuery} returnKeyType="search" clearButtonMode="while-editing" className="bg-card" />
       </View>
@@ -74,7 +92,7 @@ export default function Explore() {
       ) : (
         <View className="flex-row flex-wrap px-margin" style={{ gap: 12, rowGap: 20 }}>
           {tiles.map((dom) => {
-            const acts = d.all.filter((a) => a.domain === dom.id);
+            const acts = visible.filter((a) => a.domain === dom.id);
             const mins = acts.map((a) => a.minutes);
             const chosen = p.prefs.domains.includes(dom.id);
             return (
