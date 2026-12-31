@@ -203,6 +203,24 @@ export function removeHealthLog(id: string) {
   update((p) => ({ ...p, healthLogs: (p.healthLogs ?? []).filter((x) => x.id !== id) }));
 }
 
+export function logFocusBlock(minutes: number) {
+  const value = Math.max(1, Math.round(minutes));
+  update((p) => {
+    const day = today();
+    const completion: Completion = {
+      id: newId(),
+      activityId: "manual-focus",
+      title: "Focus block",
+      domain: "focus",
+      minutes: value,
+      xp: xpFor(value, 2),
+      date: day,
+      at: Date.now(),
+    };
+    return { ...p, completions: [...p.completions, completion] };
+  });
+}
+
 export function addCustomActivity(input: { title: string; domain: string; minutes: number; effort: 1 | 2 | 3 }): Activity {
   const a: Activity = {
     id: `my-${newId()}`,
@@ -313,5 +331,5 @@ export function eraseMine() {
 }
 
 export function resetMyProgress() {
-  update((p) => replanned({ ...p, completions: [], plan: {}, manual: {}, lighter: {}, reviews: [], stamps: [], session: null }));
+  update((p) => replanned({ ...p, completions: [], plan: {}, manual: {}, lighter: {}, reviews: [], stamps: [], healthLogs: [], session: null }));
 }
