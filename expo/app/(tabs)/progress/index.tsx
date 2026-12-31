@@ -171,13 +171,8 @@ export default function Progress() {
         </View>
       </View>
 
-      <View className="mt-group" style={{ gap: 12 }}>
-        <SectionTitle>{`Level ${d.level.level}`}</SectionTitle>
-        <Meter label={`Toward level ${d.level.level + 1}`} value={d.level.into} max={d.level.span} valueText={`${d.level.into} of ${d.level.span} XP`} />
-        <T size={15} tone="muted">
-          {p.completions.length} activities and {minutesText(totalMinutes)} so far.
-          {p.prefs.streaks && d.run > 0 ? ` ${d.run} active ${d.run === 1 ? "day" : "days"} in your current run, rest days included.` : ""}
-        </T>
+      <View className="mt-group">
+        <SectionTitle>Weekly review</SectionTitle>
         <Pressable accessibilityRole="button" onPress={() => router.push("/review")} className="min-h-[52px] flex-row items-center justify-between rounded-card bg-card px-inset active:opacity-70">
           <View style={{ flex: 1, paddingVertical: 12 }}>
             <T weight="600">Weekly review</T>
