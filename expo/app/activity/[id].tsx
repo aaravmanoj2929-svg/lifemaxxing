@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Animated, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Glass } from "@/components/Glass";
@@ -14,6 +14,7 @@ import { sources } from "@/lib/domains";
 import { useComplete, useDay } from "@/lib/hooks";
 import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
+import { useReduceMotion } from "@/lib/motion";
 import { effortName, levelsText, minutesText } from "@/lib/words";
 
 export default function ActivityScreen() {
@@ -26,6 +27,30 @@ export default function ActivityScreen() {
   const toast = useToast();
   const complete = useComplete();
   const [reflection, setReflection] = useState("");
+  const [stepIndex, setStepIndex] = useState(0);
+  const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [breathPulse] = useState(() => new Animated.Value(0));
+  const reduceMotion = useReduceMotion();
+  const mode = a?.interaction?.mode ?? (a?.domain === "academics" || a?.domain === "focus" ? "focus" : a?.domain === "wellbeing" || a?.domain === "sleep" || a?.domain === "fitness" ? "breath" : a?.reflect ? "reflection" : "checklist");
+
+  useEffect(() => {
+    if (!a || mode !== "focus" || !timerRunning) return;
+    if (secondsLeft === 0) setSecondsLeft(Math.max(60, (a.interaction?.workMinutes ?? a.minutes) * 60));
+    const timer = setInterval(() => setSecondsLeft((value) => Math.max(0, value - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [a, mode, secondsLeft, timerRunning]);
+
+  useEffect(() => {
+    if (mode !== "breath" || reduceMotion) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(breathPulse, { toValue: 1, duration: 3600, useNativeDriver: true }),
+      Animated.timing(breathPulse, { toValue: 0, duration: 3600, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [breathPulse, mode, reduceMotion]);
 
   if (!a) {
     return (
@@ -60,6 +85,68 @@ export default function ActivityScreen() {
       router.replace({ pathname: "/activity/[id]", params: { id: next.id } });
     } else toast.show({ message: "Nothing else fits right now" });
   };
+  const runnerSteps = a.interaction?.steps?.length ? a.interaction.steps : a.steps;
+  const toggleStep = (index: number) => {
+    setCheckedSteps((current) => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+    setStepIndex(Math.min(index + 1, runnerSteps.length - 1));
+  };
+  const formatClock = (value: number) => {
+    const minutes = Math.floor(value / 60).toString().padStart(2, "0");
+    const seconds = (value % 60).toString().padStart(2, "0");
+    return minutes + ":" + seconds;
+  };
+  const runner = (
+    <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 12 }}>
+      <T size={13} tone="primary" weight="700" style={{ letterSpacing: 1.4 }}>
+        {mode === "focus" ? "FOCUS SESSION" : mode === "reflection" ? "REFLECTION" : mode === "breath" ? "GUIDED RESET" : "DO IT STEP BY STEP"}
+      </T>
+      {mode === "focus" ? (
+        <>
+          <T size={28} display tabular>{secondsLeft ? formatClock(secondsLeft) : String(a.interaction?.workMinutes ?? a.minutes) + ":00"}</T>
+          <T tone="muted">Work in one calm block. Pause whenever you need to.</T>
+          <View className="flex-row" style={{ gap: 8 }}>
+            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : "Start focus"} onPress={() => { setTimerRunning((value) => !value); if (!p.session) startSession(id); }} /></View>
+            <QuietButton label="Reset" onPress={() => { setTimerRunning(false); setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60); }} />
+          </View>
+        </>
+      ) : mode === "breath" ? (
+        <>
+          <View style={{ alignItems: "center", paddingVertical: 8 }}>
+            <Animated.View style={{ width: 112, height: 112, borderRadius: 56, backgroundColor: c.primary, opacity: 0.22, transform: [{ scale: breathPulse.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1.08] }) }] }} />
+            <View style={{ position: "absolute", top: 36 }}><T size={18} weight="600">Breathe</T></View>
+          </View>
+          <T tone="muted">Inhale for four, hold for four, exhale for six. Repeat at your own pace.</T>
+        </>
+      ) : mode === "reflection" ? (
+        <>
+          <T size={18} weight="600">{a.interaction?.prompt ?? a.reflect ?? "What do you notice?"}</T>
+          <T size={15} tone="muted">Write a few honest lines. There is no perfect answer.</T>
+          <Field label="Your note" value={reflection} onChangeText={setReflection} multiline placeholder="Start wherever you are..." />
+        </>
+      ) : (
+        <>
+          <T tone="muted">Tap each step as you complete it. The progress stays local and updates instantly.</T>
+          <View style={{ gap: 8 }}>
+            {runnerSteps.map((step, index) => (
+              <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: checkedSteps.has(index) }} onPress={() => toggleStep(index)} className="min-h-[52px] flex-row items-center rounded-control bg-secondary px-inset active:opacity-70">
+                <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: checkedSteps.has(index) ? c.primary : c.border, backgroundColor: checkedSteps.has(index) ? c.primary : "transparent", marginRight: 12 }} />
+                <T style={{ flex: 1, textDecorationLine: checkedSteps.has(index) ? "line-through" : "none" }}>{step}</T>
+              </Pressable>
+            ))}
+          </View>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: c.secondary, overflow: "hidden" }}>
+            <View style={{ height: 6, width: (runnerSteps.length ? (checkedSteps.size / runnerSteps.length) * 100 : 0) + "%", backgroundColor: c.primary }} />
+          </View>
+        </>
+      )}
+    </View>
+  );
+
   const facts: [string, string][] = [
     ["Time", minutesText(a.minutes)],
     ["Effort", effortName[a.effort]],
@@ -109,6 +196,7 @@ export default function ActivityScreen() {
         <T>{a.benefit}</T>
       </View>
       {reason && p.prefs.domains.includes(a.domain) ? <T size={15} tone="muted" style={{ marginTop: 12 }}>{reason}</T> : null}
+      {runner}
 
       <View className="mt-group overflow-hidden rounded-card bg-card">
         {facts.map(([k, v], i) => (
