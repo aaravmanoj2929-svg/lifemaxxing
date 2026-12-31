@@ -11,12 +11,14 @@ import { Input } from "@/components/ui/Input";
 import { Wash } from "@/components/Wash";
 import { signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, useAccount } from "@/lib/auth";
 import { readable } from "@/lib/layout";
+import { useReduceMotion } from "@/lib/motion";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 
 export default function SignIn() {
   const account = useAccount();
   const c = useThemeColors();
   const burnt = useBurnt();
+  const reduceMotion = useReduceMotion();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
@@ -28,7 +30,12 @@ export default function SignIn() {
   const glow = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.timing(rise, { toValue: 1, duration: 620, useNativeDriver: true }).start();
+    if (reduceMotion) rise.setValue(1);
+    else Animated.timing(rise, { toValue: 1, duration: 620, useNativeDriver: true }).start();
+    if (reduceMotion) {
+      glow.setValue(0);
+      return () => rise.stopAnimation();
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(glow, { toValue: 1, duration: 2800, useNativeDriver: true }),
@@ -40,7 +47,7 @@ export default function SignIn() {
       rise.stopAnimation();
       glow.stopAnimation();
     };
-  }, [glow, rise]);
+  }, [glow, reduceMotion, rise]);
 
   const emailOk = /^\S+@\S+\.\S+$/.test(email.trim());
   const ready = emailOk && password.length >= 8 && !busy;
@@ -207,7 +214,7 @@ export default function SignIn() {
         }}
       >
         <LinearGradient
-          colors={["#ff9a4a88", "#df5b1322", "#05030200"]}
+          colors={[`${c.primary}66`, `${c.primary}22`, `${c.background}00`]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{ flex: 1, borderRadius: 180 }}
