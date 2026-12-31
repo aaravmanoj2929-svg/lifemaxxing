@@ -16,6 +16,16 @@ const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday
 
 type Props = { stats: DayStat[]; today: string; target: number; density: Density; height?: number };
 
+function AnimatedHeight({ height, style }: { height: number; style?: StyleProp<ViewStyle> }) {
+  const reduce = useReduceMotion();
+  const value = useSharedValue(0);
+  useEffect(() => {
+    value.value = reduce ? height : withSpring(height, { dampingRatio: 1, duration: tempo.card });
+  }, [height, reduce, value]);
+  const moving = useAnimatedStyle(() => ({ height: value.value }));
+  return <Animated.View style={[style, moving]} />;
+}
+
 /**
  * The week, drawn the way the chosen theme draws it: ruled bars, a ring, a mosaic, steps or stones.
  * Same real numbers every time; only the drawing belongs to the theme.
@@ -61,7 +71,7 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
         {stats.map((s, i) => (
           <View key={s.key} style={{ flex: 1, gap: 6 }}>
             <View style={{ aspectRatio: 1, borderRadius: 6, backgroundColor: c.secondary, overflow: "hidden" }}>
-              <AnimatedHeight height={s.minutes ? 100 : 0} style={{ flex: 1, backgroundColor: c.primary, opacity: s.minutes ? 0.25 + 0.75 * Math.min(1, s.minutes / peak) : 0 }} />
+              <View style={{ flex: 1, backgroundColor: c.primary, opacity: s.minutes ? 0.25 + 0.75 * Math.min(1, s.minutes / peak) : 0 }} />
             </View>
             {number(s)}
             {label(i, s)}
