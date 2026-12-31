@@ -1,6 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, View } from "react-native";
-import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
+import { useEffect } from "react";
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 import { useWash } from "@/lib/theme";
 
@@ -10,6 +11,16 @@ import { useWash } from "@/lib/theme";
  */
 export function Wash({ offset }: { offset?: SharedValue<number> }) {
   const wash = useWash();
+  const pulse = useSharedValue(0);
+
+  useEffect(() => {
+    pulse.value = withRepeat(withTiming(1, { duration: 5200 }), -1, true);
+  }, [pulse]);
+
+  const brandMotion = useAnimatedStyle(() => ({
+    opacity: 0.62 + pulse.value * 0.14,
+    transform: [{ translateX: pulse.value * 18 - 9 }, { translateY: pulse.value * -14 + 7 }, { scale: 1 + pulse.value * 0.08 }],
+  }));
 
   const drift = useAnimatedStyle(() => {
     const y = offset ? offset.value : 0;
@@ -20,6 +31,15 @@ export function Wash({ offset }: { offset?: SharedValue<number> }) {
       <LinearGradient colors={wash.colors} locations={[0, 0.42, 1]} style={StyleSheet.absoluteFill} />
       {wash.flat ? null : (
         <>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, brandMotion]}>
+            <LinearGradient
+              colors={["#05030288", "#0b060322", "#e66d1f55"]}
+              locations={[0, 0.5, 1]}
+              start={{ x: 0.05, y: 0 }}
+              end={{ x: 0.95, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, drift]}>
           <LinearGradient
             colors={[`${wash.glow}d9`, `${wash.glow}40`, `${wash.glow}00`]}
