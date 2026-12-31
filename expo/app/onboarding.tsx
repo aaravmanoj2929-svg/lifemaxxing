@@ -1,62 +1,70 @@
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
-import { SymbolView } from "expo-symbols";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import { Animated, BackHandler, KeyboardAvoidingView, Platform, Pressable, useWindowDimensions, View } from "react-native";
-import Reanimated, { Extrapolation, interpolate, type SharedValue, useAnimatedRef, useAnimatedStyle, useScrollOffset } from "react-native-reanimated";
+import { router } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { Glass } from "@/components/Glass";
 import { GoogleButton } from "@/components/GoogleButton";
-import { SegmentedControl, Toggle } from "@/components/native";
-import { Chip, DomainArt, Group, PrimaryButton } from "@/components/parts";
+import { HandDrawnArrow } from "@/components/onboarding/HandDrawnArrow";
+import { renderStorySlide } from "@/components/onboarding/StorySlides";
+import { PrimaryButton } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
-import { Plain, Reveal, RevealEach, RevealScope } from "@/components/Reveal";
 import { Field } from "@/components/Screen";
 import { Slider } from "@/components/Slider";
 import { T } from "@/components/T";
+import { useToast } from "@/components/ui/Toast";
 import { Wash } from "@/components/Wash";
-import { Input } from "@/components/ui/Input";
+import { library } from "@/lib/activities";
 import { signInWithGoogle, useAccount } from "@/lib/auth";
-import { domains as allDomains } from "@/lib/domains";
-import { buildPlan } from "@/lib/engine";
-import { useReduceMotion } from "@/lib/motion";
-import { readable, useColumns } from "@/lib/layout";
-import { ctxFor, defaultModules, planDefaults } from "@/lib/samples";
+import { planMinutes, rank } from "@/lib/engine";
+import { readable } from "@/lib/layout";
+import { project, rubberband, tempo, useReduceMotion } from "@/lib/motion";
+import {
+  getStorySampleActivities,
+  INITIAL_STORY_PROGRESS,
+  isStorySlideUnlocked,
+  STORY_SLIDES,
+  type StoryFilter,
+  type StoryProgress,
+} from "@/lib/onboarding-story";
+import { ctxFor, planDefaults } from "@/lib/samples";
 import {
   activitiesOf,
-  addCustomDomain,
+  applySimpleOnboarding,
   beginOnboarding,
   domainOf,
   finishOnboarding,
-  setPrefs,
+  replaceInPlan,
+  restoreInPlan,
   skipOnboarding,
   useAppState,
   useProfile,
   useToday,
 } from "@/lib/store";
-import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors, useWash } from "@/lib/theme";
-import { archetypeOrder, archetypes, suggestArchetype, themeOrder, themes } from "@/lib/themes";
-import type { ArchetypeId, Level, Prefs } from "@/lib/types";
-import { minutesText, motivations, obstacles } from "@/lib/words";
+import { minutesText } from "@/lib/words";
 
-const STEPS = 8;
-const levels: Level[] = ["new", "building", "experienced"];
-const ages: { label: string; value: Prefs["ageBand"] }[] = [
-  { label: "Under 16", value: "under16" },
-  { label: "16 to 17", value: "16to17" },
-  { label: "18 to 24", value: "18to24" },
-  { label: "25+", value: "25plus" },
-];
-const stages = [
-  { label: "School student", value: "school" as const },
-  { label: "University / college", value: "university" as const },
-  { label: "Working / gap year", value: "working" as const },
-  { label: "Just exploring", value: "exploring" as const },
-];
-const studyFocuses = ["Exams", "Assignments", "Daily routine", "School + rest"];
+const LAST_INDEX = STORY_SLIDES.length - 1;
 
 const hapticSelect = () => {
   if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
@@ -68,805 +76,610 @@ const hapticSuccess = () => {
   if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 };
 
-const heroTilt = [-4, 0, 4];
-
-/** One of the three welcome pictures: as the page scrolls they fan apart, drift at their own pace and settle back. */
-function HeroCard({ index, offset, still, children }: { index: number; offset: SharedValue<number>; still: boolean; children: ReactNode }) {
-  const side = index - 1;
-  const moving = useAnimatedStyle(() => {
-    const y = still ? 0 : offset.value;
-    const p = interpolate(y, [0, 260], [0, 1], Extrapolation.CLAMP);
-    return {
-      opacity: 1 - p * 0.35,
-      transform: [
-        { translateY: (side === 0 ? -4 : 8) + y * (side === 0 ? 0.28 : 0.12) },
-        { translateX: side * p * 14 },
-        { rotate: `${heroTilt[index] * (1 + p * 1.6)}deg` },
-        { scale: 1 - p * 0.08 },
-      ],
-    };
-  });
-  return <Reanimated.View style={[{ flex: 1, zIndex: side === 0 ? 2 : 1 }, moving]}>{children}</Reanimated.View>;
-}
-
 export default function Onboarding() {
   const state = useAppState();
   const p = useProfile();
   const today = useToday();
   const c = useThemeColors();
-  const insets = useSafeAreaInsets();
-  const { width: tile } = useColumns(150);
-
-  const [step, setStep] = useState(state.onboarded ? 1 : 0);
-  const [custom, setCustom] = useState("");
-  const [other, setOther] = useState("");
-  const [picked, setPicked] = useState(false);
-  const [showA11y, setShowA11y] = useState(false);
-
-  const scrollRef = useAnimatedRef<Reanimated.ScrollView>();
-  const offset = useScrollOffset(scrollRef);
-  const still = useReduceMotion();
   const burnt = useBurnt();
   const wash = useWash();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const still = useReduceMotion();
   const account = useAccount();
-  const { height: viewport } = useWindowDimensions();
-  const [gridY, setGridY] = useState(0);
+  const { width: winWidth } = useWindowDimensions();
+  const pageWidth = Math.max(300, winWidth);
+
+  const [index, setIndex] = useState(0);
+  const [storyProgress, setStoryProgress] = useState<StoryProgress>(INITIAL_STORY_PROGRESS);
+  const [demoFilter, setDemoFilter] = useState<StoryFilter>("all");
+
+  // Slide 9 ("Make it yours") real setup state
+  const [name, setName] = useState(p.id === "me" ? p.prefs.name : "");
+  const [goal, setGoal] = useState(p.id === "me" ? (p.goals.find((g) => g.status === "active")?.title ?? "") : "");
+  const [availableMinutes, setAvailableMinutes] = useState(
+    p.id === "me" ? p.prefs.dailyMinutes : planDefaults.dailyMinutes,
+  );
+  const [goalError, setGoalError] = useState("");
+  const [planRevealed, setPlanRevealed] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
-  const dirRef = useRef(1);
-  const fade = useRef(new Animated.Value(1)).current;
-  const slide = useRef(new Animated.Value(0)).current;
-  const energy = useRef(new Animated.Value(0)).current;
-  const { prefs } = p;
+  const [swappedHistory, setSwappedHistory] = useState<string[]>([]);
+
+  const personalizeScrollRef = useRef<ScrollView>(null);
+  const revealAnchorY = useRef(0);
+
+  const translateX = useSharedValue(0);
+  const dragStartX = useSharedValue(0);
+  const nudgeX = useSharedValue(0);
+  const indexSV = useSharedValue(0);
+  const pageWidthSV = useSharedValue(pageWidth);
+  const unlockedSV = useSharedValue(false);
+
+  const allActivities = useMemo(() => (p.id === "me" ? activitiesOf(p) : library), [p]);
+  const { steps: sampleSteps, swapCandidate } = useMemo(
+    () => getStorySampleActivities(allActivities),
+    [allActivities],
+  );
 
   useEffect(() => {
     beginOnboarding();
-    if (prefs.reduceMotion) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(energy, { toValue: 1, duration: 3600, useNativeDriver: true }),
-        Animated.timing(energy, { toValue: 0, duration: 3600, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => energy.stopAnimation();
-  }, [energy, prefs.reduceMotion]);
+  }, []);
 
-  // Reset scroll position and animate step transitions
+  // Preserve saved user fields if onboarding is reopened after setup.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-    if (prefs.reduceMotion) {
-      fade.setValue(1);
-      slide.setValue(0);
+    if (p.id !== "me") return;
+    if (!name && p.prefs.name) setName(p.prefs.name);
+    if (!goal) {
+      const existing = p.goals.find((g) => g.status === "active")?.title;
+      if (existing) setGoal(existing);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.id]);
+
+  // Keep slide position aligned whenever width changes (e.g. iPad rotation / web resize).
+  useEffect(() => {
+    translateX.value = still
+      ? -index * pageWidth
+      : withSpring(-index * pageWidth, { dampingRatio: 1, duration: tempo.card });
+  }, [index, pageWidth, still, translateX]);
+
+  const unlocked = isStorySlideUnlocked(index, storyProgress);
+  const isFinal = index === LAST_INDEX;
+
+  // Keep gesture worklet inputs fresh without re-reading stale closures.
+  useEffect(() => {
+    indexSV.value = index;
+    pageWidthSV.value = pageWidth;
+    unlockedSV.value = unlocked;
+  }, [index, indexSV, pageWidth, pageWidthSV, unlocked, unlockedSV]);
+
+  const goTo = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(LAST_INDEX, nextIndex));
+      setIndex(clamped);
+    },
+    [],
+  );
+
+  const nudgeLocked = useCallback(() => {
+    hapticSelect();
+    if (still) return;
+    nudgeX.value = withSequence(
+      withTiming(-10, { duration: 70 }),
+      withTiming(8, { duration: 80 }),
+      withTiming(-4, { duration: 70 }),
+      withTiming(0, { duration: 80 }),
+    );
+  }, [nudgeX, still]);
+
+  const goNext = useCallback(() => {
+    if (isFinal) return;
+    if (!unlocked) {
+      nudgeLocked();
       return;
     }
-    fade.setValue(0);
-    slide.setValue(dirRef.current * 18);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }),
-      Animated.timing(slide, { toValue: 0, duration: 220, useNativeDriver: true }),
-    ]).start();
-  }, [step, prefs.reduceMotion, fade, slide, scrollRef]);
+    hapticImpact();
+    goTo(index + 1);
+  }, [goTo, index, isFinal, nudgeLocked, unlocked]);
 
-  const applyLayout = useCallback(
-    (a: ArchetypeId) => setPrefs({ archetype: a, theme: archetypes[a].theme, accent: "theme", modules: defaultModules(a) }),
-    []
-  );
+  const goBack = useCallback(() => {
+    if (index <= 0) return;
+    hapticImpact();
+    goTo(index - 1);
+  }, [goTo, index]);
 
-  // Resolve next/previous step, auto-skipping Steps 2 & 3 if no domains are selected
-  const go = useCallback(
-    (rawTo: number) => {
-      const forward = rawTo >= step;
-      dirRef.current = forward ? 1 : -1;
+  const leave = useCallback(() => {
+    hapticImpact();
+    skipOnboarding();
+    router.replace("/today");
+  }, []);
 
-      let to = rawTo;
-      if (prefs.domains.length === 0) {
-        if (forward && (to === 2 || to === 3)) to = 4;
-        if (!forward && (to === 2 || to === 3)) to = 1;
-      }
+  const handleHeaderSkip = useCallback(() => {
+    hapticImpact();
+    if (state.onboarded) {
+      leave();
+      return;
+    }
+    if (!isFinal) {
+      goTo(LAST_INDEX);
+      return;
+    }
+    leave();
+  }, [goTo, isFinal, leave, state.onboarded]);
 
-      if (to >= STEPS) {
-        hapticSuccess();
-        finishOnboarding();
-        router.replace("/today");
-        return;
-      }
-
-      if (to < 0) return;
-
-      hapticImpact();
-      if (to === 7 && !picked && !state.onboarded) {
-        const primary = prefs.primary || prefs.domains[0] || "";
-        if (!prefs.primary && primary) setPrefs({ primary });
-        applyLayout(suggestArchetype(prefs.domains, primary));
-      }
-      setStep(to);
-    },
-    [step, prefs.domains, prefs.primary, picked, state.onboarded, applyLayout]
-  );
-
-  // Intercept Android hardware back button
+  // Android hardware back button walks backwards through the story before exiting.
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (step > 0) {
-        go(step - 1);
+      if (index > 0) {
+        goBack();
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [step, go]);
+  }, [goBack, index]);
 
-  // Only compute the live plan preview on Step 4
-  const preview = useMemo(() => {
-    if (step !== 4 || p.id !== "me") return [];
-    const acts = activitiesOf(p);
-    const byId = new Map(acts.map((a) => [a.id, a]));
-    return buildPlan(acts, ctxFor(p, today))
+  const updateStory = useCallback((patch: Partial<StoryProgress>) => {
+    setStoryProgress((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // Horizontal swipe gesture: back swipe is always smooth; forward swipe rubber-bands while locked.
+  const pan = usePanGesture({
+    activeOffsetX: [-18, 18],
+    failOffsetY: [-14, 14],
+    onBegin: () => {
+      "worklet";
+      cancelAnimation(translateX);
+      dragStartX.value = translateX.value;
+    },
+    onUpdate: (e) => {
+      "worklet";
+      const curIndex = indexSV.value;
+      const w = pageWidthSV.value;
+      const canAdvance = unlockedSV.value;
+      const minAllowed = canAdvance ? -Math.min(LAST_INDEX, curIndex + 1) * w : -curIndex * w;
+      const maxAllowed = -Math.max(0, curIndex - 1) * w;
+      const raw = dragStartX.value + e.translationX;
+      if (raw < minAllowed) {
+        translateX.value = minAllowed + rubberband(raw - minAllowed, w * 0.65);
+      } else if (raw > maxAllowed) {
+        translateX.value = maxAllowed + rubberband(raw - maxAllowed, w * 0.65);
+      } else {
+        translateX.value = raw;
+      }
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      const curIndex = indexSV.value;
+      const w = pageWidthSV.value;
+      const canAdvance = unlockedSV.value;
+      const projected = translateX.value + project(e.velocityX, 0.992);
+      const currentX = -curIndex * w;
+      const threshold = w * 0.22;
+      if (projected > currentX + threshold && curIndex > 0) {
+        scheduleOnRN(goBack);
+      } else if (projected < currentX - threshold && curIndex < LAST_INDEX) {
+        if (canAdvance) {
+          scheduleOnRN(goNext);
+        } else {
+          translateX.value = withSpring(currentX, { dampingRatio: 0.9, duration: 280 });
+          scheduleOnRN(nudgeLocked);
+        }
+      } else {
+        translateX.value = withSpring(currentX, { dampingRatio: 1, duration: 280 });
+      }
+    },
+  });
+
+  const trackStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value + nudgeX.value }],
+  }));
+
+  // Slide 9: Build real first day using existing rule engine & preserve existing user data.
+  const revealFirstDay = useCallback(() => {
+    const trimmed = goal.trim();
+    if (!trimmed) {
+      setGoalError("Write one short goal so we can tailor your first day.");
+      hapticSelect();
+      return;
+    }
+    setGoalError("");
+    hapticSuccess();
+    applySimpleOnboarding({ name, goal: trimmed, dailyMinutes: availableMinutes });
+    setSwappedHistory([]);
+    setPlanRevealed(true);
+    setTimeout(() => {
+      if (revealAnchorY.current > 0) {
+        personalizeScrollRef.current?.scrollTo({ y: Math.max(0, revealAnchorY.current - 16), animated: !still });
+      }
+    }, 120);
+  }, [availableMinutes, goal, name, still]);
+
+  const enterToday = useCallback(() => {
+    hapticSuccess();
+    finishOnboarding();
+    router.replace("/today");
+  }, []);
+
+  const firstDay = useMemo(() => {
+    if (!planRevealed || p.id !== "me") {
+      return { items: [], reasons: new Map<string, string>(), total: 0 };
+    }
+    const all = activitiesOf(p);
+    const byId = new Map(all.map((a) => [a.id, a]));
+    const planIds = p.plan[today] ?? [];
+    const ranked = rank(all, ctxFor(p, today));
+    const reasons = new Map(ranked.map((r) => [r.activity.id, r.reason]));
+    const items = planIds
       .map((id) => byId.get(id))
       .filter((a): a is NonNullable<typeof a> => Boolean(a));
-  }, [step, p, today]);
+    return { items, reasons, total: planMinutes(planIds, all) };
+  }, [p, planRevealed, today]);
 
-  if (p.id !== "me") return <View className="flex-1 bg-background" />;
-
-  const toggle = (key: "motivations" | "obstacles", id: string) => {
+  const swapRealTask = (oldId: string) => {
     hapticSelect();
-    setPrefs({ [key]: prefs[key].includes(id) ? prefs[key].filter((x) => x !== id) : [...prefs[key], id] });
-  };
-
-  const toggleDomain = (id: string) => {
-    hapticSelect();
-    const on = prefs.domains.includes(id);
-    const next = on ? prefs.domains.filter((x) => x !== id) : [...prefs.domains, id];
-    setPrefs({
-      domains: next,
-      primary: on && prefs.primary === id ? "" : prefs.primary,
-      secondary: prefs.secondary.filter((x) => x !== id),
+    const next = replaceInPlan(oldId, swappedHistory);
+    if (!next) {
+      toast.show({ message: "No other suggestion fits right now" });
+      return;
+    }
+    setSwappedHistory((prev) => [...prev.slice(-6), oldId]);
+    toast.show({
+      message: `Swapped for ${next.title}`,
+      action: { label: "Undo", onPress: () => restoreInPlan(oldId, next.id) },
     });
   };
 
-  const setFocus = (id: string) => {
-    hapticSelect();
-    if (prefs.primary === id) setPrefs({ primary: "" });
-    else if (!prefs.primary) setPrefs({ primary: id, secondary: prefs.secondary.filter((x) => x !== id) });
-    else if (prefs.secondary.includes(id)) setPrefs({ secondary: prefs.secondary.filter((x) => x !== id) });
-    else if (prefs.secondary.length < 2) setPrefs({ secondary: [...prefs.secondary, id] });
-    else setPrefs({ primary: id, secondary: prefs.secondary });
+  const google = () => {
+    setAuthError("");
+    setAuthBusy(true);
+    signInWithGoogle()
+      .then(setAuthError)
+      .catch(() => setAuthError("Google sign-in did not finish. Try again."))
+      .finally(() => setAuthBusy(false));
   };
 
-  const handleAddCustomDomain = () => {
-    const trimmed = custom.trim();
-    if (!trimmed) return;
-    hapticSelect();
-    addCustomDomain(trimmed);
-    setCustom("");
-  };
+  if (p.id !== "me") return <View className="flex-1 bg-background" />;
 
-  const handleAddObstacle = () => {
-    const trimmed = other.trim();
-    if (!trimmed) return;
-    hapticSelect();
-    if (!prefs.obstacles.includes(trimmed)) {
-      setPrefs({ obstacles: [...prefs.obstacles, trimmed] });
-    }
-    setOther("");
-  };
+  const topPad = insets.top + 8 + 44 + 12;
+  const bottomPad = insets.bottom + 120;
+  const currentMeta = STORY_SLIDES[index];
+  const focusName = p.prefs.primary ? domainOf(p, p.prefs.primary).short : "Growth";
 
-  const leave = () => {
-    hapticImpact();
-    skipOnboarding();
-    router.replace("/today");
-  };
-
-  const head = (title: string, line: string) => (
-    <View style={{ gap: 6, marginBottom: 20 }}>
-      <T size={30} display style={{ color: burnt }} accessibilityRole="header">
-        {title}
-      </T>
-      <T tone="muted">{line}</T>
-    </View>
-  );
-
-  const top = insets.top + 8 + 44 + 20;
-
-  let body;
-  if (step === 0) {
-    // Called straight from the tap, so Quick view may open Google's window.
-    const google = () => {
-      setAuthError("");
-      setAuthBusy(true);
-      signInWithGoogle()
-        .then(setAuthError)
-        .catch(() => setAuthError("Google sign-in did not finish. Try again."))
-        .finally(() => setAuthBusy(false));
-    };
-    body = (
-      <RevealEach style={{ gap: 16, paddingTop: 12 }}>
-        <Plain>
-          <View className="flex-row items-center" style={{ gap: 10, paddingHorizontal: 4 }}>
-            {["growth", "fitness", "creativity"].map((id, i) => (
-              <HeroCard key={id} index={i} offset={offset} still={still}>
-                <DomainArt domain={domainOf(p, id)} rounded={20} style={{ aspectRatio: 0.72 }} />
-              </HeroCard>
-            ))}
-          </View>
-        </Plain>
-        <T size={40} display style={{ marginTop: 24, letterSpacing: -1, color: burnt }} accessibilityRole="header">
-          LifeMaxxing
-        </T>
-        <T size={22} serif italic>
-          Build a better life, one meaningful action at a time.
-        </T>
-        <T tone="muted">
-          Choose what you want to get better at. You get a short list for today, sized to the time you have, and room for rest.
-        </T>
-        <View className="rounded-card bg-card p-inset" style={{ gap: 12, marginTop: 12 }}>
-          {account.status === "signedIn" ? (
-            <>
-              <T size={20} display style={{ color: burnt }}>
-                You are signed in
-              </T>
-              <T size={15} tone="muted">
-                {account.email || "Your account"}
-              </T>
-            </>
-          ) : (
-            <>
-              <T size={20} display style={{ color: burnt }}>
-                Sign in, if you like
-              </T>
-              <T size={15} tone="muted">
-                Optional. Your plan and progress stay on this phone either way.
-              </T>
-              <GoogleButton onPress={google} disabled={authBusy} />
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/sign-in")}
-                className="min-h-[52px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
-              >
-                <T size={15} weight="600">
-                  Continue with email
-                </T>
-              </Pressable>
-              {authError ? (
-                <T size={15} tone="destructive">
-                  {authError}
-                </T>
-              ) : null}
-            </>
-          )}
-        </View>
-        <T size={20} display style={{ marginTop: 20, color: burnt }}>
-          How a day goes
-        </T>
-        {[
-          ["Pick what matters", "Fifteen areas, from study to sleep. Choose a few, or name your own."],
-          ["Get a short list", "A handful of small actions that fit the minutes you actually have."],
-          ["Rest counts", "A lighter day or a day off keeps your rhythm. Nothing resets."],
-        ].map(([title, line], i) => (
-          <View key={title} className="flex-row" style={{ gap: 14 }}>
-            <T size={28} display style={{ color: burnt, width: 28 }}>
-              {String(i + 1)}
-            </T>
-            <View style={{ flex: 1, gap: 2 }}>
-              <T weight="600">{title}</T>
-              <T size={15} tone="muted">
-                {line}
-              </T>
-            </View>
-          </View>
-        ))}
-      </RevealEach>
-    );
-  } else if (step === 1) {
-    const tiles = [...allDomains, ...p.customDomains.map((x) => domainOf(p, x.id))];
-    body = (
-      <RevealEach>
-        {head("What would you like to improve?", "Pick any that matter to you. None are required, and you can change them later.")}
-        <Plain>
-        <View className="flex-row flex-wrap" style={{ gap: 12, rowGap: 16 }} onLayout={(e) => setGridY(e.nativeEvent.layout.y)}>
-          {tiles.map((dom) => {
-            const on = prefs.domains.includes(dom.id);
-            return (
-              <Reveal key={dom.id} at={gridY}>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={dom.name}
-                onPress={() => toggleDomain(dom.id)}
-                className="active:opacity-80"
-                style={{ width: tile, gap: 6 }}
-              >
-                <View
-                  style={{
-                    borderRadius: 20,
-                    padding: 2,
-                    borderWidth: 2,
-                    borderColor: on ? c.primary : "transparent",
-                  }}
-                >
-                  <DomainArt domain={dom} rounded={16} style={{ width: tile - 8, height: (tile - 8) * 0.7, opacity: on ? 1 : 0.85 }} />
-                  <View
-                    style={{
-                      position: "absolute",
-                      top: 10,
-                      right: 10,
-                      width: 26,
-                      height: 26,
-                      borderRadius: 13,
-                      backgroundColor: on ? c.primary : "rgba(255,255,255,0.85)",
-                      borderWidth: on ? 0 : 1,
-                      borderColor: "rgba(0,0,0,0.2)",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    {on ? <SymbolView {...symbolProps("checkmark")} size={14} tintColor={c.primaryForeground} /> : null}
-                  </View>
-                </View>
-                <T size={15} weight={on ? "700" : "400"}>
-                  {dom.name}
-                </T>
-              </Pressable>
-              </Reveal>
-            );
-          })}
-        </View>
-        </Plain>
-        <View className="mt-group" style={{ gap: 8 }}>
-          <T size={15} tone="muted">
-            Something else? Name your own area.
+  const personalizeSlide = (
+    <ScrollView
+      ref={personalizeScrollRef}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={[
+        readable,
+        {
+          paddingHorizontal: 20,
+          paddingTop: topPad,
+          paddingBottom: bottomPad,
+          gap: 18,
+        },
+      ]}
+    >
+      <View style={{ gap: 6 }}>
+        <View className="flex-row items-center" style={{ gap: 8 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
+          <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+            MAKE IT YOURS
           </T>
-          <View className="flex-row items-center gap-stack">
-            <Input
-              accessibilityLabel="Your own area"
-              value={custom}
-              onChangeText={setCustom}
-              onSubmitEditing={handleAddCustomDomain}
-              returnKeyType="done"
-              placeholder="Chess, gardening, my band"
-              className="flex-1 bg-card"
-            />
+        </View>
+        <T size={32} display style={{ color: burnt, letterSpacing: -0.6 }} accessibilityRole="header">
+          Build your real first day.
+        </T>
+        <T size={16} tone="muted">
+          Three quick details. Suggestions follow simple rules, not an AI model, and existing progress stays safe.
+        </T>
+      </View>
+
+      <View className="rounded-card bg-card p-inset" style={{ gap: 20, borderWidth: 1, borderColor: c.border }}>
+        <Field
+          label="Your name (optional)"
+          value={name}
+          onChangeText={setName}
+          placeholder="What should we call you?"
+        />
+
+        <View style={{ gap: 6 }}>
+          <Field
+            label="One goal in your own words"
+            value={goal}
+            onChangeText={(text) => {
+              setGoal(text);
+              if (goalError && text.trim()) setGoalError("");
+            }}
+            multiline
+            placeholder="e.g. Feel ready for my exams without burning out"
+          />
+          {goalError ? (
+            <T size={13} tone="destructive" accessibilityLiveRegion="polite">
+              {goalError}
+            </T>
+          ) : null}
+        </View>
+
+        <Slider
+          label="Time available today"
+          value={availableMinutes}
+          min={10}
+          max={120}
+          step={5}
+          exact
+          defaultValue={planDefaults.dailyMinutes}
+          format={(v) => minutesText(v)}
+          minLabel="10 min"
+          maxLabel="2 h"
+          detail="Be realistic rather than ambitious. You can adjust this any day."
+          onChange={setAvailableMinutes}
+        />
+
+        <PrimaryButton
+          label={planRevealed ? "Update my first day" : "See my first day"}
+          onPress={revealFirstDay}
+        />
+      </View>
+
+      {planRevealed ? (
+        <View
+          onLayout={(e) => {
+            revealAnchorY.current = e.nativeEvent.layout.y;
+          }}
+          style={{ gap: 12 }}
+        >
+          <HandDrawnArrow
+            label="Your first step is ready."
+            direction="down-right"
+            active={isFinal && planRevealed}
+            align="left"
+          />
+
+          <View className="rounded-card bg-card p-inset" style={{ gap: 6, borderWidth: 1, borderColor: c.primary }}>
+            <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.4 }}>
+              YOUR NEXT CHAPTER
+            </T>
+            <T size={22} display>
+              {goal.trim()}
+            </T>
+            <T size={14} tone="muted">
+              Starting with {focusName} · {minutesText(firstDay.total)} of {minutesText(availableMinutes)} planned
+            </T>
+          </View>
+
+          <View className="rounded-card bg-card px-inset py-stack" style={{ borderWidth: 1, borderColor: c.border }}>
+            {firstDay.items.length ? (
+              firstDay.items.map((a, i) => (
+                <View key={a.id}>
+                  {i > 0 ? <View className="h-hairline bg-border" /> : null}
+                  <QuestRow
+                    activity={a}
+                    strong={i === 0}
+                    note={firstDay.reasons.get(a.id)}
+                    onSwap={() => swapRealTask(a.id)}
+                    onPress={() => {}}
+                  />
+                </View>
+              ))
+            ) : (
+              <View style={{ paddingVertical: 14 }}>
+                <T tone="muted">No activity matched that time budget yet. Try raising your minutes above.</T>
+              </View>
+            )}
+          </View>
+        </View>
+      ) : null}
+
+      <View className="rounded-card bg-card p-inset" style={{ gap: 12, borderWidth: 1, borderColor: c.border }}>
+        {account.status === "signedIn" ? (
+          <>
+            <T size={18} display style={{ color: burnt }}>
+              Signed in
+            </T>
+            <T size={15} tone="muted">
+              {account.email || "Your account"}
+            </T>
+          </>
+        ) : (
+          <>
+            <T size={18} display style={{ color: burnt }}>
+              Sign in, if you like
+            </T>
+            <T size={14} tone="muted">
+              Optional. Your plan and progress stay on this phone either way.
+            </T>
+            <GoogleButton onPress={google} disabled={authBusy} />
             <Pressable
               accessibilityRole="button"
-              disabled={!custom.trim()}
-              onPress={handleAddCustomDomain}
-              className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-60"
-              style={{ opacity: custom.trim() ? 1 : 0.4 }}
+              onPress={() => router.push("/sign-in")}
+              className="min-h-[48px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
             >
-              <T weight="600">Add</T>
+              <T size={15} weight="600">
+                Continue with email
+              </T>
             </Pressable>
-          </View>
-        </View>
-      </RevealEach>
-    );
-  } else if (step === 2) {
-    body = (
-      <RevealEach>
-        {head("What matters most right now?", "Tap one for your main focus, then up to two more. Tap again to clear.")}
-        <Group>
-          {prefs.domains.map((id) => {
-            const role = prefs.primary === id ? "Main focus" : prefs.secondary.includes(id) ? "Also important" : "";
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                accessibilityLabel={`${domainOf(p, id).name}${role ? `, ${role}` : ""}`}
-                onPress={() => setFocus(id)}
-                className="min-h-[56px] flex-row items-center gap-item px-inset py-stack active:bg-secondary"
-              >
-                <T style={{ flex: 1 }} weight={role ? "600" : "400"}>
-                  {domainOf(p, id).name}
-                </T>
-                {role ? (
-                  <View className={`rounded-full px-3 py-1 ${prefs.primary === id ? "bg-primary" : "bg-secondary"}`}>
-                    <T size={13} weight="600" tone={prefs.primary === id ? "onPrimary" : "default"}>
-                      {role}
-                    </T>
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </Group>
-      </RevealEach>
-    );
-  } else if (step === 3) {
-    body = (
-      <RevealEach>
-        {head("Where are you starting from?", "Set this per area. Being new at one thing says nothing about the others.")}
-        <View style={{ gap: 20 }}>
-          {prefs.domains.map((id) => (
-            <View key={id} style={{ gap: 8 }}>
-              <T weight="600">{domainOf(p, id).name}</T>
-              <SegmentedControl
-                options={levels.map((l) => ({
-                  label: l === "new" ? "New to it" : l === "building" ? "Building" : "Experienced",
-                  value: l,
-                }))}
-                value={prefs.levels[id] ?? "new"}
-                onChange={(l) => {
-                  hapticSelect();
-                  setPrefs({ levels: { ...prefs.levels, [id]: l } });
-                }}
-              />
-            </View>
-          ))}
-        </View>
-      </RevealEach>
-    );
-  } else if (step === 4) {
-    body = (
-      <RevealEach>
-        {head("How much time is realistic?", "Be honest rather than ambitious. You can change this any day.")}
-        <Group>
-          <View style={{ padding: 16 }}>
-            <Slider
-              label="Time each day"
-              value={prefs.dailyMinutes}
-              min={10}
-              max={120}
-              step={5}
-              exact
-              defaultValue={planDefaults.dailyMinutes}
-              format={(v) => minutesText(v)}
-              minLabel="10 min"
-              maxLabel="2 h"
-              onChange={(v) => setPrefs({ dailyMinutes: v })}
-            />
-          </View>
-          <View style={{ padding: 16 }}>
-            <Slider
-              label="Sessions each week"
-              value={prefs.sessionsPerWeek}
-              min={1}
-              max={7}
-              ticks
-              defaultValue={planDefaults.sessionsPerWeek}
-              format={(v) => `${v} ${v === 1 ? "session" : "sessions"}/week`}
-              onChange={(v) => setPrefs({ sessionsPerWeek: v })}
-            />
-          </View>
-          <View style={{ padding: 16 }}>
-            <Toggle
-              label="It varies each week"
-              detail="Suggestions stay short"
-              value={prefs.varies}
-              onChange={(v) => {
-                hapticSelect();
-                setPrefs({ varies: v, sessionMinutes: v ? 15 : planDefaults.sessionMinutes });
-              }}
-            />
-          </View>
-        </Group>
-        {preview.length ? (
-          <View className="mt-group">
-            <T size={15} tone="muted" style={{ marginBottom: 4 }}>
-              A day at {minutesText(prefs.dailyMinutes)} could look like this
-            </T>
-            {preview.map((a, i) => (
-              <View key={a.id}>
-                {i > 0 ? <View className="h-hairline bg-border" /> : null}
-                <QuestRow activity={a} />
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </RevealEach>
-    );
-  } else if (step === 5) {
-    body = (
-      <RevealEach>
-        {head("What motivates you?", "Pick any. This shapes which activities come first.")}
-        <View className="flex-row flex-wrap gap-stack">
-          {motivations.map((m) => (
-            <Chip key={m.id} label={m.label} selected={prefs.motivations.includes(m.id)} onPress={() => toggle("motivations", m.id)} />
-          ))}
-        </View>
-      </RevealEach>
-    );
-  } else if (step === 6) {
-    const extra = prefs.obstacles.filter((o) => !obstacles.some((x) => x.id === o));
-    body = (
-      <RevealEach>
-        {head("What gets in the way?", "So suggestions can work around it.")}
-        <View className="flex-row flex-wrap gap-stack">
-          {obstacles.map((m) => (
-            <Chip key={m.id} label={m.label} selected={prefs.obstacles.includes(m.id)} onPress={() => toggle("obstacles", m.id)} />
-          ))}
-          {extra.map((o) => (
-            <Chip key={o} label={o} selected onPress={() => toggle("obstacles", o)} />
-          ))}
-        </View>
-        <View className="mt-group flex-row items-center gap-stack">
-          <Input
-            accessibilityLabel="Something else that gets in the way"
-            value={other}
-            onChangeText={setOther}
-            onSubmitEditing={handleAddObstacle}
-            returnKeyType="done"
-            placeholder="Something else"
-            className="flex-1 bg-card"
-          />
-          <Pressable
-            accessibilityRole="button"
-            disabled={!other.trim()}
-            onPress={handleAddObstacle}
-            className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-60"
-            style={{ opacity: other.trim() ? 1 : 0.4 }}
-          >
-            <T weight="600">Add</T>
-          </Pressable>
-        </View>
-      </RevealEach>
-    );
-  } else {
-    body = (
-      <RevealEach>
-        {head(
-          "Make it yours",
-          `From your choices, ${archetypes[prefs.archetype].name} looks like a good starting layout. It only decides what leads on Today.`
-        )}
-        <View className="flex-row flex-wrap gap-stack">
-          {archetypeOrder.map((id) => (
-            <Chip
-              key={id}
-              label={id === "mix" ? "Build my own mix" : archetypes[id].name.replace("The ", "")}
-              selected={prefs.archetype === id}
-              onPress={() => {
-                hapticSelect();
-                setPicked(true);
-                applyLayout(id);
-              }}
-            />
-          ))}
-        </View>
-        <T size={15} tone="muted" style={{ marginTop: 8 }}>
-          {archetypes[prefs.archetype].line}
-        </T>
-
-        <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
-          Theme
-        </T>
-        <View className="flex-row flex-wrap gap-stack">
-          {themeOrder.map((id) => (
-            <Chip
-              key={id}
-              label={themes[id].name}
-              selected={prefs.theme === id}
-              onPress={() => {
-                hapticSelect();
-                setPrefs({ theme: id, accent: "theme" });
-              }}
-            />
-          ))}
-        </View>
-        <T size={15} tone="muted" style={{ marginTop: 8 }}>
-          {themes[prefs.theme].line}
-        </T>
-
-        <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
-          Appearance
-        </T>
-        <SegmentedControl
-          options={[
-            { label: "System", value: "system" },
-            { label: "Light", value: "light" },
-            { label: "Dark", value: "dark" },
-            { label: "Contrast", value: "contrast" },
-          ]}
-          value={prefs.appearance}
-          onChange={(v) => {
-            hapticSelect();
-            setPrefs({ appearance: v });
-          }}
-        />
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showA11y }}
-          onPress={() => {
-            hapticSelect();
-            setShowA11y((v) => !v);
-          }}
-          className="mt-inset min-h-[44px] flex-row items-center justify-between rounded-control bg-secondary px-inset active:opacity-70"
-        >
-          <T size={15} weight="600">
-            Display & accessibility
-          </T>
-          <T size={14} tone="muted">
-            {showA11y ? "Hide" : "Show"}
-          </T>
-        </Pressable>
-
-        {showA11y ? (
-          <View className="mt-stack">
-            <Group>
-              <View style={{ padding: 16 }}>
-                <Toggle label="Reduce motion" value={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} />
-              </View>
-              <View style={{ padding: 16 }}>
-                <Toggle label="Larger text" value={prefs.largerText} onChange={(v) => setPrefs({ largerText: v })} />
-              </View>
-              <View style={{ padding: 16 }}>
-                <Toggle label="Reduce transparency" value={prefs.reduceTransparency} onChange={(v) => setPrefs({ reduceTransparency: v })} />
-              </View>
-              <View style={{ padding: 16 }}>
-                <Toggle label="Low clutter" value={prefs.lowClutter} onChange={(v) => setPrefs({ lowClutter: v })} />
-              </View>
-            </Group>
-          </View>
-        ) : null}
-
-        <T size={22} display style={{ marginTop: 32, marginBottom: 12, color: burnt }}>
-          About you
-        </T>
-        <View style={{ gap: 20 }}>
-          <Field label="What should we call you? Optional." value={prefs.name} onChangeText={(t) => setPrefs({ name: t })} placeholder="First name" />
-          <View style={{ gap: 6 }}>
-            <T size={15} tone="muted">Age band, optional. Only used to keep suggestions age-appropriate.</T>
-            <View className="flex-row flex-wrap gap-stack">
-              {ages.map((a) => (
-                <Chip key={a.value} label={a.label} selected={prefs.ageBand === a.value} onPress={() => { hapticSelect(); setPrefs({ ageBand: prefs.ageBand === a.value ? "" : a.value }); }} />
-              ))}
-            </View>
-          </View>
-          <View style={{ gap: 6 }}>
-            <T size={15} tone="muted">Life stage. This keeps the default feed relevant without hiding anything permanently.</T>
-            <View className="flex-row flex-wrap gap-stack">
-              {stages.map((stage) => (
-                <Chip
-                  key={stage.value}
-                  label={stage.label}
-                  selected={prefs.lifeStage === stage.value}
-                  onPress={() => {
-                    hapticSelect();
-                    const defaults = stage.value === "school" ? ["academics", "focus", "sleep", "wellbeing"] : stage.value === "university" ? ["academics", "focus", "sleep", "fitness"] : [];
-                    setPrefs({ lifeStage: stage.value, domains: prefs.domains.length ? prefs.domains : defaults });
-                  }}
-                />
-              ))}
-            </View>
-          </View>
-          {prefs.lifeStage === "school" || prefs.lifeStage === "university" ? (
-            <View style={{ gap: 6 }}>
-              <T size={15} tone="muted">What kind of study support would help?</T>
-              <View className="flex-row flex-wrap gap-stack">
-                {studyFocuses.map((focus) => (
-                  <Chip key={focus} label={focus} selected={prefs.studyFocus.includes(focus)} onPress={() => setPrefs({ studyFocus: prefs.studyFocus.includes(focus) ? prefs.studyFocus.filter((x) => x !== focus) : [...prefs.studyFocus, focus] })} />
-                ))}
-              </View>
-            </View>
-          ) : null}
-          <View style={{ gap: 6 }}>
-            <T size={15} tone="muted">How should suggestions feel?</T>
-            <View className="flex-row flex-wrap gap-stack">
-              {[
-                ["Timed focus", "timed"],
-                ["Simple checklist", "checklist"],
-                ["Writing + reflection", "writing"],
-                ["Breathing / reset", "reset"],
-                ["Quick challenges", "challenge"],
-              ].map(([label, value]) => (
-                <Chip key={value} label={label} selected={prefs.taskStyle === value} onPress={() => setPrefs({ taskStyle: value as Prefs["taskStyle"] })} />
-              ))}
-            </View>
-          </View>
-          <Group>
-            <View style={{ padding: 16 }}>
-              <Toggle label="Weekdays differ from weekends" detail="Use a separate time budget for Saturday and Sunday." value={prefs.weekendDiffers} onChange={(v) => setPrefs({ weekendDiffers: v })} />
-            </View>
-            {prefs.weekendDiffers ? (
-              <View style={{ padding: 16 }}>
-                <Slider label="Weekend minutes" value={prefs.weekendMinutes} min={5} max={120} step={5} defaultValue={planDefaults.dailyMinutes} format={(v) => minutesText(v)} onChange={(v) => setPrefs({ weekendMinutes: v })} />
-              </View>
+            {authError ? (
+              <T size={14} tone="destructive">
+                {authError}
+              </T>
             ) : null}
-          </Group>
-        </View>
-      </RevealEach>
-    );
-  }
+            <Pressable
+              accessibilityRole="button"
+              onPress={planRevealed ? enterToday : leave}
+              className="min-h-[44px] items-center justify-center active:opacity-60"
+            >
+              <T size={15} tone="primary" weight="600">
+                Skip for now
+              </T>
+            </Pressable>
+          </>
+        )}
+      </View>
+    </ScrollView>
+  );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <Wash offset={still ? undefined : offset} />
-      <Animated.View
-        pointerEvents="none"
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: c.background }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <Wash />
+
+      <GestureDetector gesture={pan}>
+        <View style={{ flex: 1, overflow: "hidden" }}>
+          <Animated.View
+            style={[
+              {
+                flex: 1,
+                flexDirection: "row",
+                width: pageWidth * STORY_SLIDES.length,
+              },
+              trackStyle,
+            ]}
+          >
+            {STORY_SLIDES.map((meta, i) => (
+              <View key={meta.id} style={{ width: pageWidth, flex: 1 }}>
+                {i === LAST_INDEX
+                  ? personalizeSlide
+                  : renderStorySlide({
+                      index: i,
+                      active: i === index,
+                      top: topPad,
+                      bottom: bottomPad,
+                      profile: p,
+                      all: allActivities,
+                      today,
+                      sampleSteps,
+                      swapCandidate: swapCandidate ?? sampleSteps[0],
+                      progress: storyProgress,
+                      filter: demoFilter,
+                      onAction: updateStory,
+                      onFilterChange: setDemoFilter,
+                    })}
+              </View>
+            ))}
+          </Animated.View>
+        </View>
+      </GestureDetector>
+
+      {/* Top progress header */}
+      <View
         style={{
           position: "absolute",
-          top: -90,
-          left: -110,
-          width: 320,
-          height: 320,
-          borderRadius: 180,
-          opacity: energy.interpolate({ inputRange: [0, 1], outputRange: [0.22, 0.5] }),
-          transform: [
-            { translateX: energy.interpolate({ inputRange: [0, 1], outputRange: [-16, 22] }) },
-            { translateY: energy.interpolate({ inputRange: [0, 1], outputRange: [18, -10] }) },
-            { scale: energy.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1.12] }) },
-          ],
+          top: 0,
+          left: 0,
+          right: 0,
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          paddingBottom: 12,
         }}
       >
-        <LinearGradient
-          colors={["#05030200", "#e86d1f66", "#ffb36b22"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ flex: 1, borderRadius: 180 }}
-        />
-      </Animated.View>
-      <Reanimated.ScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: top, paddingBottom: insets.bottom + 120 }]}
-      >
-        <RevealScope offset={offset} base={top} height={viewport} off={still}>
-          <Animated.View style={{ opacity: fade, transform: [{ translateX: slide }] }}>{body}</Animated.View>
-        </RevealScope>
-      </Reanimated.ScrollView>
-
-      <View style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 16 }}>
         <LinearGradient
           colors={[wash.colors[0], wash.colors[0], `${wash.colors[0]}00`]}
           locations={[0, 0.7, 1]}
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" }}
         />
-        <View className="min-h-[44px] flex-row items-center gap-item">
+        <View style={[readable, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }]}>
           <View
             accessibilityRole="progressbar"
-            accessibilityLabel={`Step ${step + 1} of ${STEPS}`}
-            accessibilityValue={{ min: 1, max: STEPS, now: step + 1 }}
-            className="flex-1 flex-row"
-            style={{ gap: 4 }}
+            accessibilityLabel={`Step ${index + 1} of ${STORY_SLIDES.length}`}
+            accessibilityValue={{ min: 1, max: STORY_SLIDES.length, now: index + 1 }}
+            style={{ flex: 1, flexDirection: "row", gap: 4 }}
           >
-            {Array.from({ length: STEPS }, (_, i) => (
-              <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? burnt : c.secondary }} />
+            {STORY_SLIDES.map((s, i) => (
+              <View
+                key={s.id}
+                style={{
+                  flex: 1,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: i <= index ? burnt : c.secondary,
+                }}
+              />
             ))}
           </View>
-          <Pressable accessibilityRole="button" onPress={leave} hitSlop={8} className="min-h-[44px] justify-center active:opacity-60">
-            <T size={15} tone="primary">
-              {state.onboarded ? "Close" : prefs.domains.length ? "Finish later" : "Look around first"}
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleHeaderSkip}
+            hitSlop={8}
+            style={{ flexShrink: 0 }}
+            className="min-h-[44px] justify-center active:opacity-60"
+          >
+            <T size={15} tone="primary" weight="600">
+              {state.onboarded ? "Close" : isFinal ? "Look around first" : "Skip"}
             </T>
           </Pressable>
         </View>
       </View>
 
-      <Glass
+      {/* Bottom floating Glass bar */}
+      <View
+        pointerEvents="box-none"
         style={{
           position: "absolute",
           left: 12,
           right: 12,
           bottom: insets.bottom + 12,
-          borderRadius: 28,
-          padding: 8,
-          flexDirection: "row",
           alignItems: "center",
-          gap: 8,
         }}
       >
-        {step > 0 ? (
-          <Pressable accessibilityRole="button" onPress={() => go(step - 1)} className="min-h-[52px] justify-center px-inset active:opacity-60">
-            <T weight="600">Back</T>
-          </Pressable>
-        ) : null}
-        {step > 0 && step < STEPS - 1 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Skip this question"
-            onPress={() => go(step + 1)}
-            className="min-h-[52px] justify-center px-item active:opacity-60"
-          >
-            <T tone="muted">Skip</T>
-          </Pressable>
-        ) : null}
-        <View style={{ flex: 1 }}>
-          <PrimaryButton
-            label={step === 0 ? "Get started" : step === STEPS - 1 ? "Open my Today" : "Continue"}
-            onPress={() => go(step + 1)}
-          />
-        </View>
-      </Glass>
+        <Glass
+          style={[
+            readable,
+            {
+              borderRadius: 28,
+              padding: 8,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+            },
+          ]}
+        >
+          {index > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={goBack}
+              className="min-h-[52px] justify-center px-3 active:opacity-60"
+            >
+              <T weight="600">Back</T>
+            </Pressable>
+          ) : null}
+
+          {!isFinal ? (
+            <>
+              <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 4 }}>
+                <T size={13} tone="muted" numberOfLines={2}>
+                  {unlocked ? `${index + 1} of ${STORY_SLIDES.length} · Ready` : currentMeta.hint}
+                </T>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !unlocked }}
+                onPress={goNext}
+                className={`min-h-[52px] min-w-[92px] items-center justify-center rounded-control px-4 active:opacity-80 ${
+                  unlocked ? "bg-primary" : "bg-secondary"
+                }`}
+              >
+                <T weight="600" tone={unlocked ? "onPrimary" : "muted"}>
+                  Next
+                </T>
+              </Pressable>
+            </>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <PrimaryButton
+                label={planRevealed ? "Open my Today" : "See my first day"}
+                onPress={planRevealed ? enterToday : revealFirstDay}
+              />
+            </View>
+          )}
+        </Glass>
+      </View>
     </KeyboardAvoidingView>
   );
 }

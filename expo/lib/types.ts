@@ -167,6 +167,7 @@ export type Profile = {
   reviews: Review[];
   stamps: Stamp[];
   healthLogs: HealthLog[];
+  returnDismissedOn?: string;
   session: { activityId: string; startedAt: number } | null;
 };
 

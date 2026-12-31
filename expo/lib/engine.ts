@@ -256,3 +256,101 @@ export function milestones(completions: Completion[], reviews: number, today: st
     m("run", "Steady run", "Keep a ten-day run going, rest days included", "flame", streak(days, today) >= 10),
   ];
 }
+
+const goalKeywords: { domain: string; words: string[] }[] = [
+  { domain: "academics", words: ["study", "exam", "test", "paper", "school", "college", "university", "class", "grade", "homework", "assignment", "read", "book", "learn", "language", "math", "science", "chemistry", "history", "essay", "revision", "flashcard", "course"] },
+  { domain: "fitness", words: ["run", "walk", "gym", "workout", "exercise", "fitness", "strength", "lift", "stretch", "yoga", "cardio", "move", "sport", "swim", "bike", "cycle", "5k", "10k", "marathon", "body", "muscle", "posture", "flexib"] },
+  { domain: "sleep", words: ["sleep", "bed", "bedtime", "rest", "nap", "wake", "morning", "insomnia", "recover", "recovery", "wind down", "tired", "energy"] },
+  { domain: "nutrition", words: ["eat", "cook", "meal", "food", "water", "hydrat", "drink", "vegetable", "breakfast", "dinner", "recipe", "kitchen", "healthy eating"] },
+  { domain: "wellbeing", words: ["calm", "stress", "anxious", "anxiety", "mindful", "meditat", "breath", "mental", "happy", "mood", "journal", "reflect", "overwhelm", "peace", "wellbeing", "wellness", "confidence", "burnout"] },
+  { domain: "focus", words: ["focus", "distract", "phone", "procrastinat", "productiv", "deep work", "concentrat", "attention", "plan", "schedule", "routine", "habit", "disciplin", "time", "organiz", "organis", "tidy"] },
+  { domain: "social", words: ["friend", "family", "social", "talk", "listen", "relationship", "people", "team", "boundar", "conversation", "lonely", "connect", "dating", "kind"] },
+  { domain: "creativity", words: ["draw", "paint", "art", "music", "guitar", "piano", "sing", "write", "writing", "story", "photo", "design", "sketch", "create", "creative", "portfolio", "video", "film", "craft", "illustrat"] },
+  { domain: "career", words: ["career", "job", "work", "interview", "resume", "cv", "lead", "leadership", "business", "startup", "public speaking", "present", "speak", "network", "promot", "project", "freelance"] },
+  { domain: "finance", words: ["money", "save", "saving", "budget", "spend", "finance", "debt", "invest", "bank", "emergency fund", "afford", "buy"] },
+  { domain: "lifeskills", words: ["clean", "chore", "laundry", "tidy", "home", "room", "repair", "fix", "drive", "decision", "independent", "adult", "errand"] },
+  { domain: "digital", words: ["code", "coding", "program", "software", "app", "website", "python", "javascript", "ai", "tech", "digital", "security", "password", "computer"] },
+  { domain: "community", words: ["volunteer", "community", "help", "nature", "planet", "sustain", "recycle", "neighbour", "neighbor", "charity", "environment"] },
+  { domain: "hobbies", words: ["hobby", "hobbies", "fun", "adventure", "travel", "trip", "explore", "game", "chess", "garden", "hike", "outdoor"] },
+  { domain: "growth", words: ["grow", "growth", "better", "life", "direction", "purpose", "value", "self", "improve", "consistent", "consistency", "goal", "mindset"] },
+];
+
+/**
+ * Transparent, rule-based mapping from a goal written in the person's own words to matching life areas.
+ * Falls back to balanced starting areas when no specific keywords appear.
+ */
+export function inferDomainsFromGoal(goalText: string): string[] {
+  const text = goalText.trim().toLowerCase();
+  if (!text) return ["growth", "focus", "wellbeing"];
+  const scored: { domain: string; hits: number }[] = [];
+  for (const entry of goalKeywords) {
+    let hits = 0;
+    for (const word of entry.words) {
+      if (word.includes(" ")) {
+        if (text.includes(word)) hits += 2;
+      } else {
+        const re = new RegExp(`\\b${word}`, "i");
+        if (re.test(text)) hits += 1;
+      }
+    }
+    if (hits > 0) scored.push({ domain: entry.domain, hits });
+  }
+  scored.sort((a, b) => b.hits - a.hits);
+  const top = scored.slice(0, 3).map((s) => s.domain);
+  if (!top.length) return ["growth", "focus", "wellbeing"];
+  if (top.length === 1) {
+    const companion = top[0] === "focus" ? "sleep" : top[0] === "sleep" ? "focus" : "focus";
+    return [...top, companion];
+  }
+  return top;
+}
+
+/**
+ * Picks the best replacement activity for a swap. Prefers uncompleted relevant activities outside the
+ * current plan and recent swap exclusions, starting with ones near the replaced activity's length.
+ */
+export function findSwapCandidate(
+  all: Activity[],
+  ctx: Ctx,
+  planIds: string[],
+  targetId: string,
+  opts: { exclude?: string[]; doneTodayIds?: string[] } = {},
+): Scored | undefined {
+  const old = all.find((a) => a.id === targetId);
+  const blocked = new Set([...planIds, ...(opts.exclude ?? []), ...(opts.doneTodayIds ?? [])]);
+  const ranked = rank(all, ctx);
+  const pool = ranked.filter((s) => !blocked.has(s.activity.id));
+  const nearDuration = pool.find((s) => s.activity.minutes <= (old?.minutes ?? 30) + 5);
+  if (nearDuration) return nearDuration;
+  if (pool.length) return pool[0];
+  // If exclusions exhausted every candidate, relax recent exclusions while still avoiding the current plan & completed items.
+  const hardBlocked = new Set([...planIds, ...(opts.doneTodayIds ?? [])]);
+  const fallback = ranked.filter((s) => !hardBlocked.has(s.activity.id));
+  return fallback.find((s) => s.activity.minutes <= (old?.minutes ?? 30) + 5) ?? fallback[0];
+}
+
+export type ReturnOffer = { missedDays: number; lastDate: string };
+
+/**
+ * Detects a calm, guilt-free welcome-back moment when someone returns after missing more days than
+ * their rest allowance (and at least two full days). Never fires for brand-new profiles or twice in one day.
+ */
+export function getReturnOffer(
+  completions: Completion[],
+  today: string,
+  restDays = 2,
+  dismissedOn?: string,
+): ReturnOffer | null {
+  if (!completions.length) return null;
+  if (dismissedOn === today) return null;
+  let lastDate = "";
+  for (const c of completions) {
+    if (c.date > lastDate) lastDate = c.date;
+  }
+  if (!lastDate || lastDate >= today) return null;
+  const gap = daysBetween(lastDate, today);
+  const threshold = Math.max(2, restDays + 1);
+  if (gap < threshold) return null;
+  return { missedDays: gap - 1, lastDate };
+}
+

@@ -12,7 +12,7 @@ import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { sources } from "@/lib/domains";
 import { useComplete, useDay } from "@/lib/hooks";
-import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
+import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, restoreInPlan, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 import { useReduceMotion } from "@/lib/motion";
 import { effortName, levelsText, minutesText } from "@/lib/words";
@@ -79,7 +79,16 @@ export default function ActivityScreen() {
   const swap = () => {
     const next = replaceInPlan(id);
     if (next) {
-      toast.show({ message: `Replaced with ${next.title}` });
+      toast.show({
+        message: `Replaced with ${next.title}`,
+        action: {
+          label: "Undo",
+          onPress: () => {
+            restoreInPlan(id, next.id);
+            router.replace({ pathname: "/activity/[id]", params: { id } });
+          },
+        },
+      });
       router.replace({ pathname: "/activity/[id]", params: { id: next.id } });
     } else toast.show({ message: "Nothing else fits right now" });
   };

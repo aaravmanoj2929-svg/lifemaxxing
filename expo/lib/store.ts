@@ -5,8 +5,8 @@ import { useNow } from "@/components/native/useNow";
 
 import { library } from "./activities";
 import { getDomain } from "./domains";
-import { buildPlan, dayKey, milestones, rank, xpFor, type Milestone } from "./engine";
-import { ctxFor, defaultPrefs, emptyProfile, makeSamples } from "./samples";
+import { buildPlan, dayKey, findSwapCandidate, inferDomainsFromGoal, milestones, xpFor, type Milestone } from "./engine";
+import { ctxFor, defaultModules, defaultPrefs, emptyProfile, makeSamples } from "./samples";
 import type { Activity, AppState, Completion, Goal, HealthLog, Prefs, Profile, Review } from "./types";
 
 const KEY = "lifemaxxing.state.v1";
@@ -131,17 +131,45 @@ export function removeFromPlan(id: string) {
   });
 }
 
-/** Swaps a suggestion for the next best one that fits the same minutes. Returns the new activity, if any. */
-export function replaceInPlan(id: string): Activity | undefined {
+/** Swaps a suggestion for the next best relevant one. Returns the new activity, if any. */
+export function replaceInPlan(id: string, exclude: string[] = []): Activity | undefined {
   const p = state.profiles[state.activeId];
   const day = today();
   const plan = p.plan[day] ?? [];
   const all = activitiesOf(p);
-  const old = all.find((a) => a.id === id);
-  const next = rank(all, ctxFor(p, day)).find((s) => !plan.includes(s.activity.id) && s.activity.minutes <= (old?.minutes ?? 30) + 5);
+  const doneTodayIds = p.completions.filter((c) => c.date === day).map((c) => c.activityId);
+  const next = findSwapCandidate(all, ctxFor(p, day), plan, id, { exclude, doneTodayIds });
   if (!next) return undefined;
-  update((x) => ({ ...x, plan: { ...x.plan, [day]: plan.map((i) => (i === id ? next.activity.id : i)) } }));
+  update((x) => {
+    const curPlan = x.plan[day] ?? [];
+    const replaced = curPlan.includes(id) ? curPlan.map((i) => (i === id ? next.activity.id : i)) : curPlan;
+    const curManual = x.manual[day] ?? [];
+    const nextManual = curManual.includes(id) ? curManual.map((i) => (i === id ? next.activity.id : i)) : curManual;
+    return { ...x, plan: { ...x.plan, [day]: replaced }, manual: { ...x.manual, [day]: nextManual } };
+  });
   return next.activity;
+}
+
+/** Restores a swapped task back into its slot (used by Undo). */
+export function restoreInPlan(oldId: string, newIdToReplace: string) {
+  update((x) => {
+    const day = today();
+    const curPlan = x.plan[day] ?? [];
+    const curManual = x.manual[day] ?? [];
+    return {
+      ...x,
+      plan: { ...x.plan, [day]: curPlan.map((i) => (i === newIdToReplace ? oldId : i)) },
+      manual: { ...x.manual, [day]: curManual.map((i) => (i === newIdToReplace ? oldId : i)) },
+    };
+  });
+}
+
+export function dismissReturn() {
+  update((p) => ({ ...p, returnDismissedOn: today() }));
+}
+
+export function startLightReturn() {
+  update((p) => replanned({ ...p, returnDismissedOn: today(), lighter: { ...p.lighter, [today()]: true } }));
 }
 
 export function dismissActivity(id: string) {
@@ -313,9 +341,66 @@ export function skipOnboarding() {
   }
 }
 
+/**
+ * Configures the person's profile from the streamlined onboarding inputs (optional name, one goal in
+ * their own words, and available time) while preserving any existing goals and progress.
+ * Rebuilds today's plan using the existing relevance rules and returns the generated activity IDs.
+ */
+export function applySimpleOnboarding(input: { name: string; goal: string; dailyMinutes: number }): string[] {
+  const day = today();
+  const goalTitle = input.goal.trim();
+  const inferred = inferDomainsFromGoal(goalTitle);
+  const primary = inferred[0] ?? "growth";
+  let generatedPlan: string[] = [];
+  update((p) => {
+    const existingDomains = p.prefs.domains;
+    const domains = [...new Set([...inferred, ...existingDomains])];
+    const secondary = inferred.slice(1, 3).filter((d) => d !== primary);
+    const sessionMinutes = Math.min(Math.max(10, Math.round(input.dailyMinutes / 2 / 5) * 5), input.dailyMinutes, 30);
+    const nextPrefs: Prefs = {
+      ...p.prefs,
+      name: input.name.trim(),
+      domains,
+      primary,
+      secondary,
+      dailyMinutes: input.dailyMinutes,
+      sessionMinutes,
+      modules: p.prefs.modules.length ? p.prefs.modules : defaultModules(p.prefs.archetype),
+    };
+    const draft: Profile = { ...p, prefs: nextPrefs };
+    const keep = [...new Set(draft.completions.filter((c) => c.date === day).map((c) => c.activityId))];
+    const plan = buildPlan(activitiesOf(draft), ctxFor(draft, day), { keep });
+    generatedPlan = plan;
+    const firstActivity = activitiesOf(draft).find((a) => a.id === plan[0]);
+    const existingGoal = goalTitle ? p.goals.find((g) => g.title.toLowerCase() === goalTitle.toLowerCase()) : undefined;
+    const nextGoals = goalTitle
+      ? [
+          {
+            id: existingGoal?.id ?? newId(),
+            title: goalTitle,
+            domain: primary,
+            outcome: existingGoal?.outcome ?? "",
+            nextAction: firstActivity?.title ?? "Start with one small session",
+            perWeek: existingGoal?.perWeek ?? Math.min(5, Math.max(2, Math.round(nextPrefs.sessionsPerWeek * 0.6))),
+            reviewDate: existingGoal?.reviewDate ?? dayKey(Date.now() + 14 * 86400000),
+            status: "active" as const,
+          },
+          ...p.goals.filter((g) => g.title.toLowerCase() !== goalTitle.toLowerCase()),
+        ]
+      : p.goals;
+    return {
+      ...draft,
+      goals: nextGoals,
+      plan: { ...draft.plan, [day]: plan },
+      lighter: { ...draft.lighter, [day]: false },
+    };
+  });
+  return generatedPlan;
+}
+
 export function finishOnboarding() {
   commit({ ...state, onboarded: true, activeId: "me" });
-  update((p) => replanned(p));
+  ensureToday();
 }
 
 /** Example profiles go back to how they shipped; the person's own profile is untouched. */

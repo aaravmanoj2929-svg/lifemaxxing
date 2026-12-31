@@ -1,23 +1,33 @@
 import { router } from "expo-router";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
-import { HeaderActions, LiveTime, Meter } from "@/components/native";
+import { LiveTime, Meter } from "@/components/native";
 import { DomainArt, PrimaryButton, QuietButton, SectionTitle } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
-import { Wash } from "@/components/Wash";
 import { TabActionFab } from "@/components/tab-action";
+import { useToast } from "@/components/ui/Toast";
 import { Week } from "@/components/Week";
-import { addDays, daysBetween, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
+import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useEntrance } from "@/lib/motion";
-import { addToPlan, domainOf, setLighter, undoCompletion } from "@/lib/store";
+import {
+  addToPlan,
+  dismissReturn,
+  domainOf,
+  replaceInPlan,
+  restoreInPlan,
+  setLighter,
+  startLightReturn,
+  startSession,
+  undoCompletion,
+} from "@/lib/store";
 import { tabAction } from "@/lib/tabs";
 import { useThemeColors } from "@/lib/theme";
 import { archetypes } from "@/lib/themes";
@@ -29,10 +39,12 @@ export default function Today() {
   const { p, today, plan, done } = d;
   const { prefs } = p;
   const complete = useComplete();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const enter = useEntrance("today");
   const c = useThemeColors();
+  const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
   // iOS insets the scroll view under its see-through bar by itself; elsewhere the screen clears the bar.
   const header = useHeaderHeight();
   const top = Platform.OS === "ios" ? 8 : header + 8;
@@ -45,46 +57,171 @@ export default function Today() {
     else complete(id);
   };
 
+  const swapTask = (oldId: string) => {
+    const next = replaceInPlan(oldId, recentSwaps);
+    if (!next) {
+      toast.show({ message: "Nothing else fits right now" });
+      return;
+    }
+    setRecentSwaps((prev) => [...prev.slice(-6), oldId]);
+    toast.show({
+      message: `Swapped for ${next.title}`,
+      action: { label: "Undo", onPress: () => restoreInPlan(oldId, next.id) },
+    });
+  };
+
   const planned = planMinutes(plan.map((a) => a.id), d.all);
+  const doneCount = plan.filter((a) => done.has(a.id)).length;
+  const doneMinutes = d.doneToday.reduce((s, c) => s + c.minutes, 0);
+  const earnedToday = d.doneToday.reduce((s, c) => s + c.xp, 0);
   const allDone = plan.length > 0 && plan.every((a) => done.has(a.id));
   const session = p.session ? d.byId.get(p.session.activityId) : undefined;
+  const activeGoal = p.goals.find((g) => g.status === "active");
+  const returnOffer = getReturnOffer(p.completions, today, prefs.restDays, p.returnDismissedOn);
+  const primaryDomain = prefs.primary ? domainOf(p, prefs.primary) : undefined;
+  const hour = new Date().getHours();
+  const weekSet = new Set(weekKeys(today));
+  const goalSessionsThisWeek = activeGoal
+    ? p.completions.filter((x) => x.domain === activeGoal.domain && weekSet.has(x.date)).length
+    : 0;
+
+  const chapterCard = () => {
+    const chapterTitle = activeGoal?.title ?? primaryDomain?.name ?? "Start small today";
+    const nextAction = d.next;
+    const tomorrow = d.ranked.find((r) => !done.has(r.activity.id));
+    const progressMax = Math.max(1, plan.length);
+    const progressLabel = allDone
+      ? `All ${plan.length} done today`
+      : plan.length
+        ? `${doneCount} of ${plan.length} done today`
+        : "No plan yet";
+
+    return (
+      <Animated.View
+        entering={enter(0)}
+        className="mx-margin overflow-hidden rounded-card bg-card"
+        style={{ gap: 14, paddingHorizontal: 20, paddingVertical: 18, borderWidth: 1, borderColor: c.border }}
+      >
+        <View style={{ gap: 4 }}>
+          <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
+            <View className="flex-row items-center" style={{ gap: 8 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
+              <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+                YOUR NEXT CHAPTER
+              </T>
+            </View>
+            <T size={13} tone="muted">
+              {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
+            </T>
+          </View>
+          <T size={28} display accessibilityRole="header">
+            {chapterTitle}
+          </T>
+          {minimal ? null : (
+            <T size={15} tone="muted">
+              {activeGoal
+                ? `${goalSessionsThisWeek} of ${activeGoal.perWeek} this week toward this goal.`
+                : dailyMessage(today)}
+            </T>
+          )}
+        </View>
+
+        {!prefs.domains.length && !plan.length ? (
+          <View style={{ gap: 12 }}>
+            <T tone="muted">Pick a goal and your available time to build your first day.</T>
+            <PrimaryButton label="Set up my first day" onPress={() => router.push("/onboarding")} />
+          </View>
+        ) : prefs.paused ? (
+          <View style={{ gap: 12 }}>
+            <T tone="muted">Your plan is paused. Everything you have done is kept safe.</T>
+            <QuietButton label="Open my plan" onPress={() => router.push("/plan")} />
+          </View>
+        ) : allDone ? (
+          <View style={{ gap: 6 }}>
+            <T size={20} display>That is today.</T>
+            <T size={15} tone="muted">
+              {d.doneToday.length} done, {minutesText(doneMinutes)}, +{earnedToday} XP. The rest of the day is yours.
+            </T>
+            {tomorrow ? (
+              <T size={14} tone="muted">Tomorrow could start with {tomorrow.activity.title}.</T>
+            ) : null}
+          </View>
+        ) : nextAction ? (
+          <View style={{ gap: 12 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Next action: ${nextAction.title}, ${minutesText(nextAction.minutes)}`}
+              onPress={() => router.push({ pathname: "/activity/[id]", params: { id: nextAction.id } })}
+              className="flex-row items-center gap-item rounded-control bg-secondary p-item active:opacity-80"
+            >
+              <DomainArt domain={domainOf(p, nextAction.domain)} rounded={12} style={{ width: 56, height: 56 }} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.1 }}>
+                  ONE NEXT ACTION
+                </T>
+                <T weight="600">{nextAction.title}</T>
+                <T size={13} tone="muted">
+                  {domainOf(p, nextAction.domain).short} · {minutesText(nextAction.minutes)}
+                </T>
+              </View>
+            </Pressable>
+            {!minimal && d.reasons.get(nextAction.id) ? (
+              <T size={14} tone="muted">{d.reasons.get(nextAction.id)}</T>
+            ) : null}
+            <View className="flex-row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <View style={{ flex: 1, minWidth: 128 }}>
+                <PrimaryButton
+                  label="Do now"
+                  icon="play.fill"
+                  onPress={() => {
+                    startSession(nextAction.id);
+                    router.push({ pathname: "/activity/[id]", params: { id: nextAction.id } });
+                  }}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Mark ${nextAction.title} done`}
+                onPress={() => toggle(nextAction.id)}
+                className="min-h-[52px] min-w-[64px] items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
+              >
+                <T size={15} weight="600">Done</T>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Swap ${nextAction.title}`}
+                onPress={() => swapTask(nextAction.id)}
+                className="min-h-[52px] min-w-[56px] items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
+              >
+                <T size={14} weight="600">Swap</T>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {plan.length > 0 && !prefs.paused ? (
+          <View style={{ gap: 6, paddingTop: 2 }}>
+            <Meter
+              label={progressLabel}
+              value={doneCount}
+              max={progressMax}
+              valueText={`${minutesText(doneMinutes)} / ${minutesText(planned)}`}
+            />
+          </View>
+        ) : null}
+      </Animated.View>
+    );
+  };
 
   const quests = (large: boolean) => {
-    if (!prefs.domains.length && !plan.length) {
-      return (
-        <View style={{ gap: 12 }}>
-          <T size={22} display>Nothing chosen yet</T>
-          <T tone="muted">Pick an area you would like to get better at and today fills in around it.</T>
-          <PrimaryButton label="Choose what to improve" onPress={() => router.push("/explore")} />
-        </View>
-      );
-    }
-    if (prefs.paused) {
-      return (
-        <View style={{ gap: 12 }}>
-          <T size={22} display>Your plan is paused</T>
-          <T tone="muted">Nothing is suggested while you are away. Everything you have done is kept.</T>
-          <QuietButton label="Open my plan" onPress={() => router.push("/plan")} />
-        </View>
-      );
-    }
-    const earnedToday = d.doneToday.reduce((s, c) => s + c.xp, 0);
-    const tomorrow = d.ranked.find((r) => !done.has(r.activity.id));
+    if (!prefs.domains.length && !plan.length) return null;
+    if (prefs.paused) return null;
     return (
       <View>
-        {allDone ? (
-          <View style={{ gap: 4, marginBottom: 12 }}>
-            <T size={28} display accessibilityRole="header">That is today.</T>
-            <T tone="muted">
-              {d.doneToday.length} done, {minutesText(d.doneToday.reduce((s, c) => s + c.minutes, 0))}, +{earnedToday} XP. The rest of the day is yours.
-            </T>
-            {tomorrow ? <T size={15} tone="muted">Tomorrow could start with {tomorrow.activity.title}.</T> : null}
-          </View>
-        ) : (
-          <T size={15} tone="muted" style={{ marginBottom: 4 }}>
-            {d.lighter ? `Lighter day: ${minutesText(planned)} planned.` : `${minutesText(planned)} planned of your ${minutesText(prefs.dailyMinutes)}.`}
-          </T>
-        )}
+        <SectionTitle>Today's list</SectionTitle>
+        <T size={15} tone="muted" style={{ marginBottom: 4 }}>
+          {d.lighter ? `Lighter day: ${minutesText(planned)} planned.` : `${minutesText(planned)} planned of your ${minutesText(prefs.dailyMinutes)}.`}
+        </T>
         {plan.map((a, i) => {
           const isNext = a.id === d.next?.id;
           return (
@@ -94,6 +231,7 @@ export default function Today() {
                 activity={a}
                 done={done.has(a.id)}
                 onToggle={() => toggle(a.id)}
+                onSwap={() => swapTask(a.id)}
                 strong={isNext}
                 picture={large && isNext}
                 note={isNext && !minimal ? d.reasons.get(a.id) : undefined}
@@ -284,27 +422,46 @@ export default function Today() {
   };
   const hidden = new Set<ModuleId>(prefs.lowClutter ? ["special", "domains", "level"] : []);
   const shown = prefs.modules.filter((m) => m.shown && !hidden.has(m.id));
-  const hour = new Date().getHours();
 
   return (
     <View className="flex-1 bg-background">
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: top, paddingBottom: clearance + insets.bottom + 32 }]}>
-        <Animated.View
-          entering={enter(0)}
-          className="mx-margin overflow-hidden rounded-card bg-card"
-          style={{ gap: 6, paddingHorizontal: 20, paddingVertical: 18, borderWidth: 1, borderColor: c.border }}
-        >
-          <View className="flex-row items-center" style={{ gap: 8, marginBottom: 2 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
-            <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.6 }}>
-              TODAY / SMALL WINS
+        {returnOffer ? (
+          <Animated.View
+            entering={enter(0)}
+            className="mx-margin mb-inset rounded-card bg-card p-inset"
+            style={{ gap: 10, borderWidth: 1, borderColor: c.border }}
+          >
+            <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+              WELCOME BACK
             </T>
-          </View>
-          <T size={28} display accessibilityRole="header">
-            {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
-          </T>
-          {minimal ? null : <T tone="muted">{dailyMessage(today)}</T>}
-        </Animated.View>
+            <T size={22} display>
+              Good to have you back{prefs.name ? `, ${prefs.name}` : ""}.
+            </T>
+            <T size={15} tone="muted">
+              You were away for {returnOffer.missedDays} {returnOffer.missedDays === 1 ? "day" : "days"}. Nothing you earned was lost, and you owe nothing to yesterday.
+            </T>
+            <View style={{ gap: 8, marginTop: 2 }}>
+              <PrimaryButton
+                label="Start light today"
+                icon="leaf"
+                onPress={() => {
+                  startLightReturn();
+                  toast.show({ message: "Today is lighter. Welcome back." });
+                }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={dismissReturn}
+                className="min-h-[48px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
+              >
+                <T size={15} weight="600">Resume as usual</T>
+              </Pressable>
+            </View>
+          </Animated.View>
+        ) : null}
+
+        {chapterCard()}
 
         {session ? (
           <Pressable
