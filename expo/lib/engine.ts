@@ -91,7 +91,7 @@ export function isActivityRelevant(a: Activity, prefs: Prefs): boolean {
   if (!prefs.showAllActivities && chosen.size && !chosen.has(a.domain)) return false;
   if (a.audience?.lifeStages?.length && prefs.lifeStage && !a.audience.lifeStages.includes(prefs.lifeStage)) return false;
   if (a.audience?.ageBands?.length && prefs.ageBand && !a.audience.ageBands.includes(prefs.ageBand)) return false;
-  if (!chosen.has(a.domain) && prefs.lifeStage && studentStages.has(prefs.lifeStage) && adultDomains.has(a.domain)) return false;
+  if (!prefs.showAllActivities && !chosen.has(a.domain) && prefs.lifeStage && studentStages.has(prefs.lifeStage) && adultDomains.has(a.domain)) return false;
   if (!chosen.has(a.domain) && prefs.ageBand === "under16" && adultDomains.has(a.domain)) return false;
   return true;
 }
