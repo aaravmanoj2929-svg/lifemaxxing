@@ -46,7 +46,7 @@ export function T({ size = 18, tone = "default", weight, display, serif, italic,
       style={[
         {
           fontSize: upper ? Math.round(fontSize * 0.82) : fontSize,
-          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.42)),
+          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.45)),
           color,
           fontWeight: family ? "normal" : (weight ?? (upper ? "600" : "400")),
           fontFamily: family,

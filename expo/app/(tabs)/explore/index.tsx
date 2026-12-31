@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { HeaderActions } from "@/components/native";
 import { Chip, DomainArt } from "@/components/parts";
+import { PressScale } from "@/components/PressScale";
 import { Wash } from "@/components/Wash";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
@@ -72,11 +73,11 @@ export default function Explore() {
         </View>
       </View>
       {!searching && ready ? (
-        <Pressable onPress={() => router.push({ pathname: "/activity/[id]", params: { id: ready.id } })} className="mx-margin mb-inset rounded-card bg-primary p-inset active:opacity-85">
+        <PressScale onPress={() => router.push({ pathname: "/activity/[id]", params: { id: ready.id } })} className="mx-margin mb-inset rounded-card bg-primary p-inset active:opacity-85">
           <T size={13} tone="onPrimary">READY TO DO NOW</T>
           <T size={22} weight="600" tone="onPrimary" style={{ marginTop: 4 }}>{ready.title}</T>
           <T size={15} tone="onPrimary" style={{ opacity: 0.82 }}>{minutesText(ready.minutes)} · {ready.benefit}</T>
-        </Pressable>
+        </PressScale>
       ) : null}
       <View className="px-margin">
         <Input accessibilityLabel="Search activities" placeholder="Search activities" value={query} onChangeText={setQuery} returnKeyType="search" clearButtonMode="while-editing" className="bg-card" />
@@ -95,7 +96,7 @@ export default function Explore() {
           {tiles.map((dom) => {
             const chosen = p.prefs.domains.includes(dom.id);
             return (
-              <Pressable
+              <PressScale
                 key={dom.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${dom.name}${chosen ? ", one of your areas" : ""}`}
@@ -106,9 +107,9 @@ export default function Explore() {
                 <DomainArt domain={dom} style={{ width: itemWidth, height: itemWidth * (columns > 2 ? 0.8 : 1) }} />
                 <View style={{ gap: 2 }}>
                   <T weight="600">{dom.short}</T>
-                  <T size={13} tone="muted">{dom.blurb}</T>
+                  <T size={14} tone="muted">{dom.blurb}</T>
                 </View>
-              </Pressable>
+              </PressScale>
             );
           })}
         </View>
