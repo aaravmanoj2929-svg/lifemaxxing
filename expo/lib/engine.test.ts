@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { addDays, buildPlan, levelFor, planMinutes, rank, streak, xpFor, type Ctx } from "./engine";
+import { addDays, buildPlan, isActivityRelevant, levelFor, planMinutes, rank, streak, xpFor, type Ctx } from "./engine";
 import type { Activity, Prefs } from "./types";
 
 const act = (id: string, domain: string, minutes: number, effort: 1 | 2 | 3 = 1): Activity => ({
@@ -9,7 +9,7 @@ const act = (id: string, domain: string, minutes: number, effort: 1 | 2 | 3 = 1)
 const all = [act("a1", "academics", 10), act("a2", "academics", 20), act("a3", "academics", 45, 2), act("f1", "fitness", 15), act("f2", "fitness", 30, 2), act("c1", "creativity", 25)];
 const prefs = (over: Partial<Prefs> = {}): Prefs => ({
   name: "", ageBand: "", domains: ["academics", "fitness"], primary: "academics", secondary: ["fitness"], levels: {},
-  dailyMinutes: 60, sessionMinutes: 30, sessionsPerWeek: 5, effort: 2, pace: 3, emphasis: {}, varies: false, motivations: [], obstacles: [],
+  dailyMinutes: 60, sessionMinutes: 30, sessionsPerWeek: 5, effort: 2, pace: 3, emphasis: {}, varies: false, weekendDiffers: false, weekendMinutes: 30, taskStyle: "timed", showAllActivities: false, lifeStage: "", studyFocus: [], motivations: [], obstacles: [],
   archetype: "scholar", theme: "editorial", appearance: "system", glass: "regular", accent: "theme", density: "expressive",
   reduceMotion: false, largerText: false, reduceTransparency: false, lowClutter: false, streaks: true, restDays: 2, paused: false, modules: [],
   ...over,
@@ -71,5 +71,11 @@ describe("recommendations", () => {
   test("dismissed activities never come back", () => {
     const c = { ...ctx(), dismissed: ["a1"] };
     expect(rank(all, c).some((s) => s.activity.id === "a1")).toBe(false);
+  });
+  test("student relevance hides unselected adult domains by default", () => {
+    const finance = act("money", "finance", 15);
+    const student = prefs({ lifeStage: "school", domains: ["academics"] });
+    expect(isActivityRelevant(finance, student)).toBe(false);
+    expect(isActivityRelevant(finance, { ...student, showAllActivities: true })).toBe(true);
   });
 });
