@@ -11,6 +11,7 @@ import { Block, Field, Screen } from "@/components/Screen";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { sources } from "@/lib/domains";
+import { tick } from "@/lib/haptics";
 import { useComplete, useDay } from "@/lib/hooks";
 import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startRitual, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
@@ -30,6 +31,7 @@ export default function ActivityScreen() {
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [timerRunning, setTimerRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [timerStarted, setTimerStarted] = useState(false);
   const [breathPulse] = useState(() => new Animated.Value(0));
   const reduceMotion = useReduceMotion();
   const mode = a?.interaction?.mode ?? (a?.domain === "academics" || a?.domain === "focus" ? "focus" : a?.domain === "wellbeing" || a?.domain === "sleep" || a?.domain === "fitness" ? "breath" : a?.reflect ? "reflection" : "checklist");
@@ -39,6 +41,13 @@ export default function ActivityScreen() {
     const timer = setInterval(() => setSecondsLeft((value) => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
   }, [a, mode, timerRunning]);
+
+  useEffect(() => {
+    if (mode !== "focus" || !timerRunning || secondsLeft > 0) return;
+    setTimerRunning(false);
+    tick();
+    toast.show({ message: "Time is up. Finish the activity or save a reflection whenever you are ready." });
+  }, [mode, secondsLeft, timerRunning, toast]);
 
   useEffect(() => {
     if (mode !== "breath" || reduceMotion) return;
@@ -111,17 +120,20 @@ export default function ActivityScreen() {
       </T>
       {mode === "focus" ? (
         <>
-          <T size={28} display tabular>{secondsLeft ? formatClock(secondsLeft) : String(a.interaction?.workMinutes ?? a.minutes) + ":00"}</T>
+          <T size={28} display tabular>{timerStarted ? formatClock(secondsLeft) : String(a.interaction?.workMinutes ?? a.minutes) + ":00"}</T>
           <T tone="muted">Work in one calm block. Pause whenever you need to.</T>
           <View className="flex-row" style={{ gap: 8 }}>
-            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : "Start focus"} onPress={() => {
-              setTimerRunning((value) => {
-                if (!value) setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60);
-                return !value;
-              });
+            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : timerStarted && secondsLeft === 0 ? "Start again" : timerStarted ? "Resume focus" : "Start focus"} onPress={() => {
+              if (timerRunning) setTimerRunning(false);
+              else {
+                const duration = (a.interaction?.workMinutes ?? a.minutes) * 60;
+                setSecondsLeft((current) => current === 0 ? duration : current);
+                setTimerStarted(true);
+                setTimerRunning(true);
+              }
               if (!p.session) startSession(id);
             }} /></View>
-            <QuietButton label="Reset" onPress={() => { setTimerRunning(false); setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60); }} />
+            <QuietButton label="Reset" onPress={() => { setTimerRunning(false); setTimerStarted(false); setSecondsLeft(0); }} />
           </View>
         </>
       ) : mode === "breath" ? (
