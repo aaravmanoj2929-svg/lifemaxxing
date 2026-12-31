@@ -1,12 +1,15 @@
 import { router } from "expo-router";
 import { Fragment, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { ScrollView, View } from "react-native";
+import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedStyle, useScrollOffset } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { HeaderActions, LiveTime, Meter } from "@/components/native";
 import { DomainArt, PrimaryButton, QuietButton, SectionTitle } from "@/components/parts";
+import { Glass } from "@/components/Glass";
+import { PressScale } from "@/components/PressScale";
+import { RitualLauncher } from "@/components/RitualLauncher";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { Wash } from "@/components/Wash";
@@ -15,7 +18,7 @@ import { Week } from "@/components/Week";
 import { addDays, daysBetween, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
-import { useEntrance } from "@/lib/motion";
+import { useEntrance, useReduceMotion } from "@/lib/motion";
 import { addToPlan, domainOf, setLighter, undoCompletion } from "@/lib/store";
 import { tabAction } from "@/lib/tabs";
 import { useThemeColors } from "@/lib/theme";
@@ -31,6 +34,12 @@ export default function Today() {
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const enter = useEntrance("today");
+  const reduceMotion = useReduceMotion();
+  const scrollRef = useAnimatedRef<ScrollView>();
+  const scrollOffset = useScrollOffset(scrollRef);
+  const frostStyle = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? 0 : interpolate(scrollOffset.value, [0, 20, 72], [0, 0.55, 0.78], Extrapolation.CLAMP),
+  }), [reduceMotion]);
   const c = useThemeColors();
   const minimal = prefs.density === "minimal";
   const data = prefs.density === "data";
@@ -43,6 +52,7 @@ export default function Today() {
 
   const planned = planMinutes(plan.map((a) => a.id), d.all);
   const allDone = plan.length > 0 && plan.every((a) => done.has(a.id));
+  const orderedPlan = [...plan].sort((a, b) => Number(done.has(a.id)) - Number(done.has(b.id)));
   const session = p.session ? d.byId.get(p.session.activityId) : undefined;
 
   const quests = (large: boolean) => {
@@ -81,7 +91,7 @@ export default function Today() {
             {d.lighter ? `Lighter day: ${minutesText(planned)} planned.` : `${minutesText(planned)} planned of your ${minutesText(prefs.dailyMinutes)}.`}
           </T>
         )}
-        {plan.map((a, i) => {
+        {orderedPlan.map((a, i) => {
           const isNext = a.id === d.next?.id;
           return (
             <Fragment key={a.id}>
@@ -112,14 +122,14 @@ export default function Today() {
     const goal = p.goals.find((g) => g.domain === prefs.primary && g.status === "active");
     const count = p.completions.filter((c) => c.domain === prefs.primary).length;
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Main focus: ${domain.name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id: domain.id } })} className="active:opacity-80">
+      <PressScale accessibilityRole="button" accessibilityLabel={`Main focus: ${domain.name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id: domain.id } })} className="active:opacity-80">
         <DomainArt domain={domain} style={{ height: large ? 196 : 120 }} />
         <View style={{ gap: 2, marginTop: 12 }}>
           <T size={13} tone="muted">Main focus</T>
           <T size={22} display>{goal?.title ?? domain.name}</T>
           <T size={15} tone="muted">{goal ? `Next: ${goal.nextAction}` : `${skillStep(count).name}. ${domain.blurb}`}</T>
         </View>
-      </Pressable>
+      </PressScale>
     );
   };
 
@@ -243,13 +253,13 @@ export default function Today() {
             const domain = domainOf(p, id);
             const count = p.completions.filter((c) => c.domain === id).length;
             return (
-              <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${domain.name}, ${skillStep(count).name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id } })} style={{ width: 128, gap: 8 }} className="active:opacity-70">
+              <PressScale key={id} accessibilityRole="button" accessibilityLabel={`${domain.name}, ${skillStep(count).name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id } })} style={{ width: 128, gap: 8 }} className="active:opacity-70">
                 <DomainArt domain={domain} rounded={16} style={{ width: 128, height: 128 }} />
                 <View>
                   <T size={15} weight="600">{domain.short}</T>
                   <T size={13} tone="muted">{skillStep(count).name}</T>
                 </View>
-              </Pressable>
+              </PressScale>
             );
           })}
         </ScrollView>
@@ -284,39 +294,29 @@ export default function Today() {
 
   return (
     <View className="flex-1 bg-background">
-      <Wash />
+      <Wash offset={reduceMotion ? undefined : scrollOffset} />
       <HeaderActions actions={[{ icon: "slider.horizontal.3", label: "Adjust my plan", onPress: () => router.push("/plan") }]} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
+      <Animated.ScrollView ref={scrollRef} scrollEventThrottle={16} style={{ backgroundColor: "transparent" }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
         <Animated.View
           entering={enter(0)}
-          className="mx-margin overflow-hidden rounded-card bg-card"
+          className="px-margin"
           style={{
             gap: 6,
-            paddingHorizontal: 20,
-            paddingVertical: 18,
-            borderWidth: 1,
-            borderColor: "rgba(230, 109, 31, 0.36)",
-            shadowColor: "#000",
-            shadowOpacity: 0.16,
-            shadowRadius: 24,
-            shadowOffset: { width: 0, height: 12 },
-            elevation: 7,
+            paddingVertical: 20,
           }}
         >
-          <View className="flex-row items-center" style={{ gap: 8, marginBottom: 2 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#f07929" }} />
-            <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.6 }}>
-              TODAY / SMALL WINS
-            </T>
-          </View>
           <T size={28} display accessibilityRole="header">
             {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
           </T>
           {minimal ? null : <T tone="muted">{dailyMessage(today)}</T>}
         </Animated.View>
 
+        <View className="px-margin">
+          <RitualLauncher activity={d.next} />
+        </View>
+
         {session ? (
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel={`Resume ${session.title}`}
             onPress={() => router.push({ pathname: "/activity/[id]", params: { id: session.id } })}
@@ -327,7 +327,7 @@ export default function Today() {
               <T weight="600" tone="onPrimary">{session.title}</T>
             </View>
             <LiveTime date={new Date(p.session!.startedAt)} format="timer" size={17} weight="semibold" color={c.primaryForeground} />
-          </Pressable>
+          </PressScale>
         ) : null}
 
         {shown.map((m, i) => {
@@ -346,7 +346,10 @@ export default function Today() {
             <View className="flex-row"><QuietButton label="Set up my own" onPress={() => router.push("/onboarding")} /></View>
           </View>
         ) : null}
-      </ScrollView>
+      </Animated.ScrollView>
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: insets.top + 64, height: 20, zIndex: 2 }, frostStyle]}>
+        <Glass style={{ flex: 1, borderRadius: 0, padding: 0, shadowOpacity: 0, elevation: 0 }}>{null}</Glass>
+      </Animated.View>
       <TabActionFab action={tabAction} />
     </View>
   );

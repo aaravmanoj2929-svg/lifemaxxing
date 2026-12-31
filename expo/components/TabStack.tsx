@@ -1,6 +1,4 @@
 import { Stack } from "expo-router";
-import { Platform } from "react-native";
-
 import { platformStackOptions } from "@/components/native";
 import { useThemeColors, useThemeStyle } from "@/lib/theme";
 
@@ -13,13 +11,14 @@ export function TabStack({ title }: { title: string }) {
       screenOptions={{
         ...platformStackOptions,
         headerShown: true,
+        headerTransparent: true,
         headerLargeTitleEnabled: true,
         headerShadowVisible: false,
         headerTintColor: c.primary,
         headerTitleStyle: { color: c.foreground, fontFamily: t.family },
         headerLargeTitleStyle: { color: c.foreground, fontFamily: t.family },
-        headerStyle: Platform.OS === "web" ? { backgroundColor: c.background } : undefined,
-        contentStyle: { backgroundColor: c.background },
+        headerStyle: { backgroundColor: "transparent" },
+        contentStyle: { backgroundColor: "transparent" },
       }}
     >
       <Stack.Screen name="index" options={{ title }} />

@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Pressable } from "react-native";
 
+import { radius } from "@/lib/radius";
 import { useMaterial } from "@/lib/material";
 import { useThemeColors } from "@/lib/theme";
 
@@ -31,11 +32,12 @@ export function TabActionFab({ action }: { action: TabAction }) {
         bottom: 16,
         width: 56,
         height: 56,
-        borderRadius: 16,
+        borderRadius: radius.hero,
+        ...colors.shadow,
         backgroundColor: m?.primaryContainer ?? colors.primary,
         alignItems: "center",
         justifyContent: "center",
-        elevation: 3,
+        elevation: colors.shadow.elevation,
       }}
     >
       <SymbolView

@@ -11,8 +11,9 @@ import { Block, Field, Screen } from "@/components/Screen";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { sources } from "@/lib/domains";
+import { tick } from "@/lib/haptics";
 import { useComplete, useDay } from "@/lib/hooks";
-import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
+import { addToPlan, dismissActivity, domainOf, endSession, removeFromPlan, replaceInPlan, restoreDismissed, startRitual, startSession, toggleFavourite, toggleSaved, undoCompletion } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 import { useReduceMotion } from "@/lib/motion";
 import { effortName, levelsText, minutesText } from "@/lib/words";
@@ -30,6 +31,7 @@ export default function ActivityScreen() {
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [timerRunning, setTimerRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [timerStarted, setTimerStarted] = useState(false);
   const [breathPulse] = useState(() => new Animated.Value(0));
   const reduceMotion = useReduceMotion();
   const mode = a?.interaction?.mode ?? (a?.domain === "academics" || a?.domain === "focus" ? "focus" : a?.domain === "wellbeing" || a?.domain === "sleep" || a?.domain === "fitness" ? "breath" : a?.reflect ? "reflection" : "checklist");
@@ -39,6 +41,13 @@ export default function ActivityScreen() {
     const timer = setInterval(() => setSecondsLeft((value) => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
   }, [a, mode, timerRunning]);
+
+  useEffect(() => {
+    if (mode !== "focus" || !timerRunning || secondsLeft > 0) return;
+    setTimerRunning(false);
+    tick();
+    toast.show({ message: "Time is up. Finish the activity or save a reflection whenever you are ready." });
+  }, [mode, secondsLeft, timerRunning, toast]);
 
   useEffect(() => {
     if (mode !== "breath" || reduceMotion) return;
@@ -66,6 +75,13 @@ export default function ActivityScreen() {
   const saved = p.saved.includes(id);
   const reason = d.reasons.get(id);
   const times = p.completions.filter((x) => x.activityId === id).length;
+  const ritualEligible = mode === "focus" || a.domain === "academics" || /reading|read/i.test(a.title);
+  const beginRitual = () => {
+    if (!p.ritualSession) {
+      startRitual({ activityId: a.id, title: a.title, domain: a.domain, areaName: domain.short, prompt: a.interaction?.prompt, minutes: a.interaction?.workMinutes ?? a.minutes });
+    }
+    router.push({ pathname: "/ritual", params: { from: "activity", activityId: a.id } });
+  };
 
   const finish = () => {
     complete(id, reflection);
@@ -104,17 +120,20 @@ export default function ActivityScreen() {
       </T>
       {mode === "focus" ? (
         <>
-          <T size={28} display tabular>{secondsLeft ? formatClock(secondsLeft) : String(a.interaction?.workMinutes ?? a.minutes) + ":00"}</T>
+          <T size={28} display tabular>{timerStarted ? formatClock(secondsLeft) : String(a.interaction?.workMinutes ?? a.minutes) + ":00"}</T>
           <T tone="muted">Work in one calm block. Pause whenever you need to.</T>
           <View className="flex-row" style={{ gap: 8 }}>
-            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : "Start focus"} onPress={() => {
-              setTimerRunning((value) => {
-                if (!value) setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60);
-                return !value;
-              });
+            <View style={{ flex: 1 }}><PrimaryButton label={timerRunning ? "Pause" : timerStarted && secondsLeft === 0 ? "Start again" : timerStarted ? "Resume focus" : "Start focus"} onPress={() => {
+              if (timerRunning) setTimerRunning(false);
+              else {
+                const duration = (a.interaction?.workMinutes ?? a.minutes) * 60;
+                setSecondsLeft((current) => current === 0 ? duration : current);
+                setTimerStarted(true);
+                setTimerRunning(true);
+              }
               if (!p.session) startSession(id);
             }} /></View>
-            <QuietButton label="Reset" onPress={() => { setTimerRunning(false); setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60); }} />
+            <QuietButton label="Reset" onPress={() => { setTimerRunning(false); setTimerStarted(false); setSecondsLeft(0); }} />
           </View>
         </>
       ) : mode === "breath" ? (
@@ -192,20 +211,25 @@ export default function ActivityScreen() {
     <Screen bottom={96} footer={footer}>
       <Stack.Screen options={{ title: "" }} />
       <HeaderActions actions={[{ icon: fav ? "star.fill" : "star", label: fav ? "Remove favourite" : "Favourite", onPress: () => toggleFavourite(id) }]} />
-      <DomainArt domain={domain} style={{ height: 168 }} />
+      <DomainArt domain={domain} rounded={0} style={{ height: 220, marginHorizontal: -20, borderWidth: 0 }} />
       <View style={{ gap: 4, marginTop: 16 }}>
         <T size={15} tone="muted">{domain.name}</T>
         <T size={28} display accessibilityRole="header">{a.title}</T>
         <T>{a.benefit}</T>
       </View>
+      {ritualEligible ? (
+        <View className="mt-inset">
+          <PrimaryButton label={p.ritualSession ? `Resume ${p.ritualSession.title}` : "Begin ritual"} onPress={beginRitual} />
+        </View>
+      ) : null}
       {reason && p.prefs.domains.includes(a.domain) ? <T size={15} tone="muted" style={{ marginTop: 12 }}>{reason}</T> : null}
       {runner}
 
-      <View className="mt-group overflow-hidden rounded-card bg-card">
+      <View className="mt-inset overflow-hidden rounded-card bg-card">
         {facts.map(([k, v], i) => (
           <View key={k}>
             {i > 0 ? <View className="ml-inset h-hairline bg-border" /> : null}
-            <View className="min-h-[44px] flex-row items-center gap-item px-inset py-stack">
+            <View className="min-h-[40px] flex-row items-center gap-item px-inset py-stack">
               <T size={15} tone="muted" style={{ width: 88 }}>{k}</T>
               <T size={15} style={{ flex: 1 }}>{v}</T>
             </View>

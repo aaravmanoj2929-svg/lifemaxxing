@@ -1,5 +1,4 @@
-import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, type PressableProps } from "react-native";
+import { Pressable, type PressableProps } from "react-native";
 
 import { cn } from "@/lib/utils";
 
@@ -15,13 +14,13 @@ const baseStyles = "min-h-[44px] items-center justify-center rounded-control px-
 
 // Tinted pressed state stops at 18% in dark mode: the label falls under 4.5:1 on a card beyond that.
 const variantStyles = {
-  default: "overflow-hidden active:opacity-90",
+  default: "bg-primary active:opacity-90",
   tinted: "bg-primary/15 active:bg-primary/20 dark:active:bg-primary/[0.18]",
   ghost: "active:bg-secondary",
 };
 
 const textVariantStyles = {
-  default: "font-semibold text-white",
+  default: "font-semibold text-primary-foreground",
   tinted: "font-semibold text-primary",
   ghost: "text-primary",
 };
@@ -29,16 +28,6 @@ const textVariantStyles = {
 export function Button({ variant = "default", children, className, ...props }: ButtonProps) {
   return (
     <Pressable accessibilityRole="button" className={cn(baseStyles, variantStyles[variant], className)} {...props}>
-      {variant === "default" && (
-        <LinearGradient
-          colors={["#14110F", "#2B160C", "#7A3412"]}
-          locations={[0, 0.55, 1]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-        />
-      )}
       <Text className={textVariantStyles[variant]}>{children}</Text>
     </Pressable>
   );

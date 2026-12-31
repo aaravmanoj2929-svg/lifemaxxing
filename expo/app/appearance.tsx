@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { Glass } from "@/components/Glass";
 import { SegmentedControl, Toggle } from "@/components/native";
@@ -24,7 +25,7 @@ export default function Appearance() {
     <Screen>
       <View>
         <DomainArt domain={sample} style={{ height: 150 }} />
-        <Glass style={{ position: "absolute", left: 12, right: 12, bottom: 12, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12 }}>
+        <Glass inset={6} style={{ position: "absolute", left: 12, right: 12, bottom: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
           <T size={15} weight="600">Controls float on glass</T>
           <T size={13} tone="muted">{prefs.reduceTransparency ? "Solid, because Reduce transparency is on" : prefs.glass === "clear" ? "Clear: more of the picture shows through" : "Regular: more opaque, easier to read"}</T>
         </Glass>
@@ -40,9 +41,14 @@ export default function Appearance() {
             const on = prefs.theme === id;
             return (
               <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${themes[id].name}. ${themes[id].line}`} onPress={() => setPrefs({ theme: id, accent: "theme" })} className="min-h-[64px] flex-row items-center gap-item px-inset py-item active:bg-secondary">
-                <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: t.background, borderWidth: on ? 2 : 0.5, borderColor: on ? c.primary : c.border, alignItems: "center", justifyContent: "center" }}>
+                <LinearGradient
+                  colors={themes[id].wash[scheme]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={{ width: 44, height: 44, borderRadius: 12, borderWidth: on ? 2 : 0.5, borderColor: on ? c.primary : c.border, alignItems: "center", justifyContent: "center" }}
+                >
                   <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: t.primary }} />
-                </View>
+                </LinearGradient>
                 <View style={{ flex: 1, gap: 2 }}>
                   <T weight={on ? "600" : "400"}>{themes[id].name}</T>
                   <T size={13} tone="muted">{themes[id].line}</T>

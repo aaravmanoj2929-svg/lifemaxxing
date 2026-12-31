@@ -4,13 +4,17 @@ import { SymbolView } from "expo-symbols";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { innerRadius, radius } from "@/lib/radius";
 import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 import { useToastClearance } from "@/lib/toast-clearance";
 
 import type { TabAction } from "./tab-action-shared";
 
-const BAR_HEIGHT = 62;
+const BAR_HEIGHT = 56;
 const BAR_GAP = 16;
+const TAB_HEIGHT = 44;
+const BAR_RADIUS = radius.hero;
+const TAB_RADIUS = innerRadius(BAR_RADIUS, (BAR_HEIGHT - TAB_HEIGHT) / 2);
 
 /** Bottom space a tab screen's scroll content needs to clear the floating tab bar in Quick view. */
 export function useTabBarClearance(): number {
@@ -32,19 +36,23 @@ export function FloatingTabBar({
 }: BottomTabBarProps & { action?: TabAction }) {
   const colors = useThemeColors();
   const dark = useAppColorScheme() === "dark";
+  const depth = colors.shadow;
   const insets = useSafeAreaInsets();
   useToastClearance(BAR_HEIGHT + BAR_GAP);
   const glass = {
     backgroundColor: dark ? "rgba(36,36,38,0.82)" : "rgba(255,255,255,0.86)",
-    borderWidth: 0.5,
-    borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.06)",
+    borderWidth: depth.borderWidth,
+    borderColor: depth.borderColor,
+    shadowColor: depth.shadowColor,
+    shadowOpacity: depth.shadowOpacity,
+    shadowRadius: depth.shadowRadius,
+    shadowOffset: depth.shadowOffset,
+    elevation: depth.elevation,
     ...(Platform.OS === "web"
       ? ({
           backdropFilter: "blur(24px) saturate(180%)",
           WebkitBackdropFilter: "blur(24px) saturate(180%)",
-          boxShadow: dark
-            ? "0 8px 28px rgba(0,0,0,0.45)"
-            : "0 8px 28px rgba(0,0,0,0.12)",
+          boxShadow: depth.boxShadow,
         } as object)
       : null),
   };
@@ -100,7 +108,7 @@ export function FloatingTabBar({
                 padding: 4,
                 gap: 2,
                 flexShrink: 1,
-                borderRadius: BAR_HEIGHT / 2,
+                borderRadius: BAR_RADIUS,
               },
             ]}
           >
@@ -132,9 +140,9 @@ export function FloatingTabBar({
                   onPress={onPress}
                   style={{
                     minWidth: 76,
-                    minHeight: 44,
+                    minHeight: TAB_HEIGHT,
                     paddingHorizontal: 14,
-                    borderRadius: (BAR_HEIGHT - 8) / 2,
+                    borderRadius: TAB_RADIUS,
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 2,
@@ -194,7 +202,7 @@ export function FloatingTabBar({
                 {
                   width: BAR_HEIGHT,
                   height: BAR_HEIGHT,
-                  borderRadius: BAR_HEIGHT / 2,
+                  borderRadius: radius.hero,
                   alignItems: "center",
                   justifyContent: "center",
                 },

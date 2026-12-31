@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 
-import { radius, useAppColorScheme } from "@/lib/theme";
+import { radius } from "@/lib/radius";
+import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 
 export type GlassSurfaceProps = {
   style?: StyleProp<ViewStyle>;
@@ -14,7 +15,9 @@ const shape = { alignSelf: "flex-start", borderRadius: radius.hero, padding: 8 }
 // GlassSurface.native.tsx renders Liquid Glass, or a system blur below iOS 26.
 export function GlassSurface({ style, children }: GlassSurfaceProps) {
   const dark = useAppColorScheme() === "dark";
+  const depth = useThemeColors().shadow;
   const glass = {
+    ...depth,
     backgroundColor: dark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.22)",
     backdropFilter: "blur(14px) saturate(1.6)",
   } as ViewStyle;

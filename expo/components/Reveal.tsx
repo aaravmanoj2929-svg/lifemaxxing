@@ -15,8 +15,9 @@ const Ctx = createContext<Scope | null>(null);
 
 // How far above the screen's bottom edge a row starts to appear (the footer covers the edge), and over how many
 // points of scrolling it settles.
-const EDGE = 60;
-const RANGE = 90;
+const EDGE = 48;
+const RANGE = 72;
+const SETTLE = 15;
 
 /** Gives the rows inside it the screen's scroll offset. `off` (Reduce Motion) leaves every row in place. */
 export function RevealScope({ offset, base, height, off, children }: Scope & { children: ReactNode }) {
@@ -39,7 +40,7 @@ export function Reveal({ children, at = 0, style }: { children: ReactNode; at?: 
     if (off || !offset || y.value < 0 || height <= 0) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
     const start = y.value + at + base - height + EDGE;
     const p = interpolate(offset.value, [start, start + RANGE], [0, 1], Extrapolation.CLAMP);
-    return { opacity: p, transform: [{ translateY: (1 - p) * 26 }, { scale: 0.965 + 0.035 * p }] };
+    return { opacity: p, transform: [{ translateY: (1 - p) * SETTLE }, { scale: 0.98 + 0.02 * p }] };
   });
   return (
     <Animated.View

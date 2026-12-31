@@ -75,6 +75,8 @@ export function emptyProfile(id: string, prefs: Prefs, sample = false): Profile 
     reviews: [],
     stamps: [],
     healthLogs: [],
+    sessionSlips: [],
+    ritualSession: null,
     session: null,
   };
 }

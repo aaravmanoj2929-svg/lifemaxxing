@@ -1,7 +1,13 @@
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { Pressable, View } from "react-native";
+import { useEffect } from "react";
+import { View } from "react-native";
+import Animated, { LinearTransition, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { PressScale } from "@/components/PressScale";
+import { innerRadius, radius } from "@/lib/radius";
+import { tick } from "@/lib/haptics";
+import { tempo, useReduceMotion } from "@/lib/motion";
 import { domainOf, useProfile } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
@@ -29,38 +35,57 @@ export function QuestRow({ activity, done, onToggle, note, picture, strong, trai
   const c = useThemeColors();
   const p = useProfile();
   const domain = domainOf(p, activity.domain);
+  const reduceMotion = useReduceMotion();
+  const checkScale = useSharedValue(done ? 1 : 0);
+  const checkStyle = useAnimatedStyle(() => ({
+    opacity: checkScale.value,
+    transform: [{ scale: 0.78 + checkScale.value * 0.22 }],
+  }));
+
+  useEffect(() => {
+    const target = done ? 1 : 0;
+    checkScale.value = reduceMotion ? target : withSpring(target, { dampingRatio: 0.72, duration: tempo.press });
+  }, [checkScale, done, reduceMotion]);
+
+  const toggle = () => {
+    if (done) tick();
+    onToggle?.();
+  };
+
   return (
-    <View className="flex-row items-center">
+    <Animated.View layout={LinearTransition.springify().damping(18).stiffness(180)} className="flex-row items-center">
       {onToggle ? (
-        <Pressable
+        <PressScale
           accessibilityRole="checkbox"
           accessibilityState={{ checked: !!done }}
           accessibilityLabel={`${activity.title}, ${done ? "done" : "not done"}`}
-          onPress={onToggle}
-          className="h-[52px] w-[44px] items-start justify-center active:opacity-60"
+          onPress={toggle}
+          className="h-[60px] w-[44px] items-start justify-center"
         >
           <View
             style={{ width: 28, height: 28, borderRadius: 14, borderWidth: done ? 0 : 1.5, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" }}
           >
-            {done ? <SymbolView {...symbolProps("checkmark")} size={16} tintColor={c.primaryForeground} /> : null}
+            <Animated.View style={checkStyle}>
+              <SymbolView {...symbolProps("checkmark")} size={16} tintColor={c.primaryForeground} />
+            </Animated.View>
           </View>
-        </Pressable>
+        </PressScale>
       ) : null}
-      <Pressable
+      <PressScale
         accessibilityRole="button"
         accessibilityLabel={`${activity.title}, ${minutesText(activity.minutes)}, ${domain.short}`}
         onPress={() => router.push({ pathname: "/activity/[id]", params: { id: activity.id } })}
-        className="min-h-[52px] flex-1 flex-row items-center gap-item py-item active:opacity-60"
+        className="min-h-[60px] flex-1 flex-row items-center gap-item py-2"
       >
-        {picture ? <DomainArt domain={domain} rounded={12} style={{ width: 56, height: 56 }} /> : null}
-        <View style={{ flex: 1, gap: 2 }}>
-          <T weight={strong ? "600" : "400"} tone={done ? "muted" : "default"} style={done ? { textDecorationLine: "line-through" } : undefined}>
+        {picture ? <DomainArt domain={domain} rounded={innerRadius(radius.card, 8)} style={{ width: 56, height: 56 }} /> : null}
+        <View style={{ flex: 1, gap: 3 }}>
+          <T size={strong ? 19 : 17} weight={strong ? "700" : "600"} tone={done ? "muted" : "default"} style={done ? { textDecorationLine: "line-through" } : undefined}>
             {activity.title}
           </T>
-          <T size={13} tone="muted">{note ?? domain.short}</T>
+          <T size={14} tone="muted">{note ?? domain.short}</T>
         </View>
         <T size={15} tone="muted" tabular>{trailing ?? minutesText(activity.minutes)}</T>
-      </Pressable>
-    </View>
+      </PressScale>
+    </Animated.View>
   );
 }

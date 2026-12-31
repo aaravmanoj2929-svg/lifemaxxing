@@ -129,6 +129,45 @@ export type HealthLog = {
   at: number;
 };
 
+export type RitualPhase = "settle" | "focus" | "break" | "done";
+
+/** The small, locally persisted clock state needed to reopen a Quiet Desk session safely. */
+export type RitualSession = {
+  id: string;
+  activityId: string | null;
+  title: string;
+  domain: string;
+  areaName: string;
+  prompt: string;
+  startedAt: number;
+  phase: RitualPhase;
+  phaseStartedAt: number;
+  phaseDurationSeconds: number;
+  phaseEndsAt: number | null;
+  remainingSeconds: number;
+  paused: boolean;
+  focusTargetSeconds: number;
+  focusElapsedSeconds: number;
+  shortBreakCompleted: boolean;
+};
+
+/** A saved Quiet Desk ending, linked to the completion and the day it belongs to. */
+export type SessionSlip = {
+  id: string;
+  ritualId: string;
+  completionId: string;
+  activityId?: string;
+  title: string;
+  domain: string;
+  areaName: string;
+  date: string;
+  durationSeconds: number;
+  durationMinutes: number;
+  reflection?: string;
+  signoff: string;
+  at: number;
+};
+
 export type Review = {
   id: string;
   date: string;
@@ -167,6 +206,8 @@ export type Profile = {
   reviews: Review[];
   stamps: Stamp[];
   healthLogs: HealthLog[];
+  sessionSlips: SessionSlip[];
+  ritualSession: RitualSession | null;
   session: { activityId: string; startedAt: number } | null;
 };
 
