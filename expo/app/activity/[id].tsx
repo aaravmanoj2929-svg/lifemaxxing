@@ -27,7 +27,6 @@ export default function ActivityScreen() {
   const toast = useToast();
   const complete = useComplete();
   const [reflection, setReflection] = useState("");
-  const [stepIndex, setStepIndex] = useState(0);
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [timerRunning, setTimerRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -37,10 +36,9 @@ export default function ActivityScreen() {
 
   useEffect(() => {
     if (!a || mode !== "focus" || !timerRunning) return;
-    if (secondsLeft === 0) setSecondsLeft(Math.max(60, (a.interaction?.workMinutes ?? a.minutes) * 60));
     const timer = setInterval(() => setSecondsLeft((value) => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
-  }, [a, mode, secondsLeft, timerRunning]);
+  }, [a, mode, timerRunning]);
 
   useEffect(() => {
     if (mode !== "breath" || reduceMotion) return;
@@ -93,7 +91,6 @@ export default function ActivityScreen() {
       else next.add(index);
       return next;
     });
-    setStepIndex(Math.min(index + 1, runnerSteps.length - 1));
   };
   const formatClock = (value: number) => {
     const minutes = Math.floor(value / 60).toString().padStart(2, "0");
