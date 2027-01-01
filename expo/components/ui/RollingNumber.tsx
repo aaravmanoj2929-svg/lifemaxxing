@@ -41,21 +41,22 @@ const formatNumber = (value: number) => value.toLocaleString();
 const STRIP = Array.from({ length: 30 }, (_, i) => i % 10);
 const roll = { dampingRatio: 1, duration: tempo.card };
 
+const rest = (digit: number, height: number) => -(10 + digit) * height;
+
 type DigitProps = { digit: number; up: boolean; height: number; style: TextStyle; rollIn: boolean };
 
 function Digit({ digit, up, height, style, rollIn }: DigitProps) {
-  const rest = (d: number) => -(10 + d) * height;
-  const y = useSharedValue(rest(rollIn ? 0 : digit));
+  const y = useSharedValue(rest(rollIn ? 0 : digit, height));
   const shown = useRef(rollIn ? 0 : digit);
   useEffect(() => {
     const from = shown.current;
     shown.current = digit;
     if (from === digit) {
-      y.value = rest(digit);
+      y.value = rest(digit, height);
       return;
     }
     const wraps = up ? digit < from : digit > from;
-    const target = wraps ? rest(digit + (up ? 10 : -10)) : rest(digit);
+    const target = wraps ? rest(digit + (up ? 10 : -10), height) : rest(digit, height);
     y.value = withSpring(target, roll, (finished) => {
       "worklet";
       if (finished && wraps) y.value = -(10 + digit) * height;

@@ -69,7 +69,10 @@ export default function Explore() {
   const moreLikeThis = p.moreLikeThis ?? [];
   const tooHard = p.tooHard ?? [];
   const feedbackCount = p.dismissed.length + moreLikeThis.length + tooHard.length;
-  const blockedIds = useMemo(() => new Set([...p.dismissed, ...tooHard]), [p.dismissed, tooHard]);
+  const blockedIds = useMemo(
+    () => new Set([...p.dismissed, ...(p.tooHard ?? [])]),
+    [p.dismissed, p.tooHard],
+  );
   const doneIds = useMemo(() => new Set(p.completions.map((x) => x.activityId)), [p.completions]);
 
   const visible = useMemo(() => d.all.filter((a) => isActivityRelevant(a, p.prefs)), [d.all, p.prefs]);

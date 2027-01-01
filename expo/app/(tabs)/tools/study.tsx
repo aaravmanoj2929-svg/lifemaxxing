@@ -42,7 +42,10 @@ export default function StudyRoom() {
   const clearance = useTabBarClearance();
 
   const exams = p.exams ?? [];
-  const suggestion = useMemo(() => suggestNextStudyTopic(exams, today), [exams, today]);
+  const suggestion = useMemo(
+    () => suggestNextStudyTopic(p.exams ?? [], today),
+    [p.exams, today],
+  );
 
   // Add-exam form
   const [subject, setSubject] = useState("");
