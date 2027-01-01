@@ -27,13 +27,12 @@ export const SAFETY_MESSAGE =
   "I can't help with this right now. If you might be in immediate danger, please contact your local emergency services or reach out to a trusted person right away.";
 
 /**
- * AI screens stay behind a development flag until the server secret,
- * provider age/data review, and daily-limit table are approved.
+ * AI feature entry points are visible in both preview and published builds.
+ * Set EXPO_PUBLIC_AI_DEV=0 to hide them explicitly.
+ * Server-side AI_ENABLED and sign-in checks still control actual usage.
  */
 export function isAIFeaturesVisible(): boolean {
-  const devFlag = typeof __DEV__ !== "undefined" && __DEV__;
-  const envFlag = process.env.EXPO_PUBLIC_AI_DEV === "1";
-  return devFlag || envFlag;
+  return process.env.EXPO_PUBLIC_AI_DEV !== "0";
 }
 
 export type GoalToChapterStep = {

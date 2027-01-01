@@ -10,7 +10,7 @@ import {
   SAMPLE_UNSTICK,
   samplePracticeTurn,
 } from "./samples";
-import { AI_MAX_INPUT_CHARS, PRACTICE_MAX_TURNS, TEACH_BACK_MAX_QUESTIONS } from "./types";
+import { AI_MAX_INPUT_CHARS, isAIFeaturesVisible, PRACTICE_MAX_TURNS, TEACH_BACK_MAX_QUESTIONS } from "./types";
 import {
   detectImmediateDanger,
   parseAIResponse,
@@ -97,6 +97,19 @@ describe("AI safety, cost limits, and secret hygiene", () => {
       expect(code).not.toMatch(/EXPO_PUBLIC_.*OPENAI/);
       expect(code).not.toMatch(/AI_API_KEY/);
       expect(code).not.toMatch(/LOVABLE_API_KEY/);
+    }
+  });
+
+  test("AI features are visible in published builds unless EXPO_PUBLIC_AI_DEV is 0", () => {
+    const prev = process.env.EXPO_PUBLIC_AI_DEV;
+    try {
+      delete process.env.EXPO_PUBLIC_AI_DEV;
+      expect(isAIFeaturesVisible()).toBe(true);
+      process.env.EXPO_PUBLIC_AI_DEV = "0";
+      expect(isAIFeaturesVisible()).toBe(false);
+    } finally {
+      if (prev === undefined) delete process.env.EXPO_PUBLIC_AI_DEV;
+      else process.env.EXPO_PUBLIC_AI_DEV = prev;
     }
   });
 });

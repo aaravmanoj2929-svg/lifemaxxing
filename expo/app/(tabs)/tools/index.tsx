@@ -90,10 +90,10 @@ export default function ToolsHome() {
         </View>
       ) : null}
 
-      {otherTools.length > 0 ? (
+      {otherTools.length > 0 || isAIFeaturesVisible() ? (
         <View className={forYou.length > 0 ? "mt-group" : resume ? undefined : "mt-2"}>
           <T size={15} tone="muted" style={{ marginBottom: 8, marginLeft: 16 }}>
-            All tools
+            {otherTools.length > 0 ? "All tools" : "More tools"}
           </T>
           <Group>
             {otherTools.map(renderRow)}
