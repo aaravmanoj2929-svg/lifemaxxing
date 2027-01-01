@@ -1,7 +1,7 @@
 // Supabase Edge Function: single server entry point for all LifeMaxxing AI requests.
 // Server secrets required:
-//   - AI_API_KEY (or LOVABLE_API_KEY when using Lovable's AI gateway)
-//   - AI_MODEL (small, low-cost model identifier; optional image-capable override via AI_IMAGE_MODEL)
+//   - LOVABLE_API_KEY (managed automatically; all requests go through Lovable's AI Gateway)
+//   - AI_MODEL (optional model override; optional image-capable override via AI_IMAGE_MODEL)
 //   - AI_ENABLED ("false" turns all AI endpoints off cleanly)
 //   - ALLOWED_ORIGIN (optional exact web origin for CORS; never wildcard with credentials)
 //
@@ -302,14 +302,11 @@ Deno.serve(async (req: Request) => {
     return json({ error: "limit_reached", remainingToday: 0 }, 429, headers);
   }
 
-  const apiKey = Deno.env.get("AI_API_KEY") ?? Deno.env.get("LOVABLE_API_KEY");
-  const model =
-    body.feature === "photo-to-plan"
-      ? Deno.env.get("AI_IMAGE_MODEL") ?? Deno.env.get("AI_MODEL")
-      : Deno.env.get("AI_MODEL");
-  // AI_BASE_URL may be a base URL (…/v1) or the full chat completions URL.
-  const baseUrl = (Deno.env.get("AI_BASE_URL") ?? "https://ai.gateway.lovable.dev/v1").trim().replace(/\/+$/, "");
-  const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
+  // Lovable AI Gateway: the key is managed automatically and stays on the server.
+  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const textModel = Deno.env.get("AI_MODEL") ?? "openai/gpt-6.1-sol";
+  const model = body.feature === "photo-to-plan" ? Deno.env.get("AI_IMAGE_MODEL") ?? textModel : textModel;
+  const endpoint = "https://ai.gateway.lovable.dev/v1/chat/completions";
 
   if (!apiKey || !model) {
     return json({ error: "ai_disabled" }, 503, headers);
