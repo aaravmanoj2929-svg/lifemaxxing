@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
+import { useWebMCP } from "use-webmcp-tool";
 
 import { Chip, DomainArt, QuestRow } from "@/components/lifemaxxing/primitives";
 import { domains } from "@/lib/domains";
@@ -36,20 +37,48 @@ function ExplorePage() {
     [d.all, p.prefs],
   );
 
-  const results = useMemo(() => {
-    if (!searching) return [];
-    const q = query.trim().toLowerCase();
-    return visible.filter((a) => {
-      if (filter === "quick" && a.minutes > 10) return false;
-      if (filter === "study" && a.domain !== "academics") return false;
-      if (filter === "focus" && a.domain !== "focus") return false;
-      if (filter === "saved" && !p.saved.includes(a.id)) return false;
-      if (filter === "mine" && !a.custom) return false;
-      if (!q) return true;
-      const dom = domainOf(p, a.domain);
-      return `${a.title} ${a.benefit} ${dom.name}`.toLowerCase().includes(q);
-    });
-  }, [filter, p, query, searching, visible]);
+  const match = useCallback(
+    (text: string, f: Filter) => {
+      const q = text.trim().toLowerCase();
+      return visible.filter((a) => {
+        if (f === "quick" && a.minutes > 10) return false;
+        if (f === "study" && a.domain !== "academics") return false;
+        if (f === "focus" && a.domain !== "focus") return false;
+        if (f === "saved" && !p.saved.includes(a.id)) return false;
+        if (f === "mine" && !a.custom) return false;
+        if (!q) return true;
+        const dom = domainOf(p, a.domain);
+        return `${a.title} ${a.benefit} ${dom.name}`.toLowerCase().includes(q);
+      });
+    },
+    [p, visible],
+  );
+  const results = useMemo(() => (searching ? match(query, filter) : []), [filter, match, query, searching]);
+
+  // Lets an assistant built into the browser search this page the same way the search box and chips do.
+  useWebMCP({
+    name: "search_explore",
+    description: "Search the activities on the Explore page by text and filter chip, and show the results on the page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Text to search for. Omit or leave empty for no text search." },
+        filter: { type: "string", enum: filters.map((f) => f.id), description: "Filter chip: all (For you), quick (10 minutes or less), study, focus, saved, mine (my own)." },
+      },
+    },
+    async execute(args: { query?: unknown; filter?: unknown }) {
+      const text = args.query === undefined ? "" : args.query;
+      const f = args.filter === undefined ? "all" : args.filter;
+      if (typeof text !== "string") throw new Error("query must be text.");
+      const chosen = filters.find((x) => x.id === f);
+      if (!chosen) throw new Error("filter must be one of: " + filters.map((x) => x.id).join(", ") + ".");
+      const found = match(text, chosen.id);
+      setQuery(text);
+      setFilter(chosen.id);
+      if (!text.trim() && chosen.id === "all") return "Search cleared. The page shows the life areas again.";
+      return found.length ? found.map((a) => `${a.id}: ${a.title} (${a.minutes} min)`).join("\n") : "No activities matched.";
+    },
+  });
 
   const surprise = () => {
     const pool = visible.filter((a) => !p.dismissed.includes(a.id));

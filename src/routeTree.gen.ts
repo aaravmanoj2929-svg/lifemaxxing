@@ -16,11 +16,13 @@ import { Route as ArrangeRouteImport } from './routes/arrange'
 import { Route as EvidenceRouteImport } from './routes/evidence'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as GoalsRouteImport } from './routes/goals'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PlanRouteImport } from './routes/plan'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as ReviewRouteImport } from './routes/review'
+import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as ActivityIdRouteImport } from './routes/activity.$id'
 import { Route as DomainIdRouteImport } from './routes/domain.$id'
 
@@ -59,6 +61,11 @@ const GoalsRoute = GoalsRouteImport.update({
   path: '/goals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
@@ -84,6 +91,12 @@ const ReviewRoute = ReviewRouteImport.update({
   path: '/review',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Char91DotwellKnownChar93OauthProtectedResourceRoute =
+  Char91DotwellKnownChar93OauthProtectedResourceRouteImport.update({
+    id: '/.well-known/oauth-protected-resource',
+    path: '/.well-known/oauth-protected-resource',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ActivityIdRoute = ActivityIdRouteImport.update({
   id: '/activity/$id',
   path: '/activity/$id',
@@ -103,11 +116,13 @@ export interface FileRoutesByFullPath {
   '/evidence': typeof EvidenceRoute
   '/explore': typeof ExploreRoute
   '/goals': typeof GoalsRoute
+  '/mcp': typeof McpRoute
   '/onboarding': typeof OnboardingRoute
   '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
+  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/activity/$id': typeof ActivityIdRoute
   '/domain/$id': typeof DomainIdRoute
 }
@@ -119,11 +134,13 @@ export interface FileRoutesByTo {
   '/evidence': typeof EvidenceRoute
   '/explore': typeof ExploreRoute
   '/goals': typeof GoalsRoute
+  '/mcp': typeof McpRoute
   '/onboarding': typeof OnboardingRoute
   '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
+  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/activity/$id': typeof ActivityIdRoute
   '/domain/$id': typeof DomainIdRoute
 }
@@ -136,11 +153,13 @@ export interface FileRoutesById {
   '/evidence': typeof EvidenceRoute
   '/explore': typeof ExploreRoute
   '/goals': typeof GoalsRoute
+  '/mcp': typeof McpRoute
   '/onboarding': typeof OnboardingRoute
   '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
+  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/activity/$id': typeof ActivityIdRoute
   '/domain/$id': typeof DomainIdRoute
 }
@@ -154,11 +173,13 @@ export interface FileRouteTypes {
     | '/evidence'
     | '/explore'
     | '/goals'
+    | '/mcp'
     | '/onboarding'
     | '/plan'
     | '/profile'
     | '/progress'
     | '/review'
+    | '/.well-known/oauth-protected-resource'
     | '/activity/$id'
     | '/domain/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -170,11 +191,13 @@ export interface FileRouteTypes {
     | '/evidence'
     | '/explore'
     | '/goals'
+    | '/mcp'
     | '/onboarding'
     | '/plan'
     | '/profile'
     | '/progress'
     | '/review'
+    | '/.well-known/oauth-protected-resource'
     | '/activity/$id'
     | '/domain/$id'
   id:
@@ -186,11 +209,13 @@ export interface FileRouteTypes {
     | '/evidence'
     | '/explore'
     | '/goals'
+    | '/mcp'
     | '/onboarding'
     | '/plan'
     | '/profile'
     | '/progress'
     | '/review'
+    | '/.well-known/oauth-protected-resource'
     | '/activity/$id'
     | '/domain/$id'
   fileRoutesById: FileRoutesById
@@ -203,11 +228,13 @@ export interface RootRouteChildren {
   EvidenceRoute: typeof EvidenceRoute
   ExploreRoute: typeof ExploreRoute
   GoalsRoute: typeof GoalsRoute
+  McpRoute: typeof McpRoute
   OnboardingRoute: typeof OnboardingRoute
   PlanRoute: typeof PlanRoute
   ProfileRoute: typeof ProfileRoute
   ProgressRoute: typeof ProgressRoute
   ReviewRoute: typeof ReviewRoute
+  Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ActivityIdRoute: typeof ActivityIdRoute
   DomainIdRoute: typeof DomainIdRoute
 }
@@ -263,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GoalsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/onboarding': {
       id: '/onboarding'
       path: '/onboarding'
@@ -298,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/oauth-protected-resource': {
+      id: '/.well-known/oauth-protected-resource'
+      path: '/.well-known/oauth-protected-resource'
+      fullPath: '/.well-known/oauth-protected-resource'
+      preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/activity/$id': {
       id: '/activity/$id'
       path: '/activity/$id'
@@ -323,11 +364,14 @@ const rootRouteChildren: RootRouteChildren = {
   EvidenceRoute: EvidenceRoute,
   ExploreRoute: ExploreRoute,
   GoalsRoute: GoalsRoute,
+  McpRoute: McpRoute,
   OnboardingRoute: OnboardingRoute,
   PlanRoute: PlanRoute,
   ProfileRoute: ProfileRoute,
   ProgressRoute: ProgressRoute,
   ReviewRoute: ReviewRoute,
+  Char91DotwellKnownChar93OauthProtectedResourceRoute:
+    Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ActivityIdRoute: ActivityIdRoute,
   DomainIdRoute: DomainIdRoute,
 }
