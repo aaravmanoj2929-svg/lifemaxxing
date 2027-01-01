@@ -31,7 +31,10 @@ export default function MoneyPlanner() {
 
   const entries = p.spendingEntries ?? [];
   const monthKey = today.slice(0, 7);
-  const summary = useMemo(() => monthlySpendingTotals(entries, monthKey), [entries, monthKey]);
+  const summary = useMemo(
+    () => monthlySpendingTotals(p.spendingEntries ?? [], monthKey),
+    [p.spendingEntries, monthKey],
+  );
   const goal = p.savingsGoal ?? null;
   const progress = savingsProgress(goal);
 

@@ -119,16 +119,19 @@ export default function RunTracker() {
     }
   }, [stopForegroundWatch]);
 
+  const runStatus = activeRun?.status;
+  const runId = activeRun?.run.id;
+
   // Keep elapsed timer ticking every second and autosave checkpoint every 10 seconds while running.
   useEffect(() => {
-    if (!activeRun || activeRun.status !== "running") return;
+    if (runStatus !== "running") return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const autosave = setInterval(() => saveActiveRunCheckpoint(Date.now()), 10000);
     return () => {
       clearInterval(tick);
       clearInterval(autosave);
     };
-  }, [activeRun?.status, activeRun?.run.id]);
+  }, [runStatus, runId]);
 
   // Re-attach or pause foreground watcher when returning to foreground.
   useEffect(() => {
@@ -136,13 +139,13 @@ export default function RunTracker() {
       fgActive.current = next === "active";
       if (next !== "active") {
         saveActiveRunCheckpoint(Date.now());
-      } else if (activeRun?.status === "running") {
+      } else if (runStatus === "running") {
         setNow(Date.now());
         void startForegroundWatch();
       }
     });
     return () => sub.remove();
-  }, [activeRun?.status, startForegroundWatch]);
+  }, [runStatus, startForegroundWatch]);
 
   // Ensure foreground watcher runs when a run is actively running.
   useEffect(() => {

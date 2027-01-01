@@ -63,7 +63,11 @@ export function getPadId(): number {
 export function readPad(padId: number): number[] {
   "worklet";
   if (!padId) return [];
-  const g = globalThis as any;
+  const g = globalThis as typeof globalThis & {
+    __lovablePadId?: number;
+    __lovablePad: PadObject;
+    expo: { SharedObject: { __resolveInWorklet: (id: number) => PadObject } };
+  };
   if (g.__lovablePadId !== padId) {
     g.__lovablePad = g.expo.SharedObject.__resolveInWorklet(padId);
     g.__lovablePadId = padId;
