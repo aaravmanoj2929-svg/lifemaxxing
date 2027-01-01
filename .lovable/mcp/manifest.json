@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "sdk_version": "3.8.0",
+  "path": "/mcp",
+  "auth": {
+    "type": "none"
+  },
+  "mcp": {
+    "server": {
+      "name": "lifemaxxing",
+      "version": "0.1.0",
+      "title": "LifeMaxxing"
+    },
+    "tools": [
+      {
+        "name": "list_life_areas",
+        "title": "List life areas",
+        "description": "List LifeMaxxing's built-in life areas (such as learning, fitness, sleep and focus) with what each covers.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "search_activities",
+        "title": "Search activities",
+        "description": "Search LifeMaxxing's built-in activity catalog by text, life area and maximum length. Returns short summaries; use get_activity for the steps.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "Words to look for in the title or benefit.",
+              "type": "string",
+              "maxLength": 100
+            },
+            "area": {
+              "description": "Life area id from list_life_areas, for example \"focus\".",
+              "type": "string"
+            },
+            "maxMinutes": {
+              "description": "Only activities that take at most this many minutes.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 180
+            },
+            "limit": {
+              "description": "How many results to return (default 20).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_activity",
+        "title": "Get activity details",
+        "description": "Get one built-in LifeMaxxing activity in full: its steps, length, benefit, how to know it is done and its source.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Activity id from search_activities or suggest_day_plan."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "suggest_day_plan",
+        "title": "Suggest a day plan",
+        "description": "Build a small example day plan from LifeMaxxing's built-in activities that fits a time budget and chosen life areas. It is a fresh suggestion, not anyone's saved plan.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "minutes": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 180,
+              "description": "Total minutes available today."
+            },
+            "areas": {
+              "description": "Life area ids from list_life_areas to focus on. Omit for all areas.",
+              "maxItems": 15,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "lifeStage": {
+              "description": "Life stage, used to leave out activities that do not fit students.",
+              "type": "string",
+              "enum": [
+                "school",
+                "university",
+                "working",
+                "exploring"
+              ]
+            }
+          },
+          "required": [
+            "minutes"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
