@@ -164,7 +164,15 @@ export default function Today() {
       <Animated.View
         entering={enter(0)}
         className="mx-margin overflow-hidden rounded-card bg-card"
-        style={{ gap: 14, paddingHorizontal: 20, paddingVertical: 18 }}
+        style={{
+          gap: 14,
+          paddingHorizontal: 20,
+          paddingVertical: 18,
+          borderWidth: 0.5,
+          borderColor: c.border,
+          borderTopWidth: 2,
+          borderTopColor: c.primary,
+        }}
       >
         <View style={{ gap: 4 }}>
           <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -303,17 +311,26 @@ export default function Today() {
     return (
       <View>
         <SectionTitle>Rest of today</SectionTitle>
-        {restOfList.map((a, i) => (
-          <Fragment key={a.id}>
-            {i > 0 ? <View className="ml-[44px] h-hairline bg-border" /> : null}
-            <QuestRow
-              activity={a}
-              done={done.has(a.id)}
-              onToggle={() => toggle(a.id)}
-              trailing={data && d.gameFeatures ? `${minutesText(a.minutes)}  +${Math.round(5 + a.minutes * (0.6 + 0.2 * a.effort))} XP` : undefined}
-            />
-          </Fragment>
-        ))}
+        <View
+          className="overflow-hidden rounded-card bg-card"
+          style={{
+            paddingHorizontal: 14,
+            borderWidth: 0.5,
+            borderColor: c.border,
+          }}
+        >
+          {restOfList.map((a, i) => (
+            <Fragment key={a.id}>
+              {i > 0 ? <View className="ml-[44px] h-hairline bg-border" /> : null}
+              <QuestRow
+                activity={a}
+                done={done.has(a.id)}
+                onToggle={() => toggle(a.id)}
+                trailing={data && d.gameFeatures ? `${minutesText(a.minutes)}  +${Math.round(5 + a.minutes * (0.6 + 0.2 * a.effort))} XP` : undefined}
+              />
+            </Fragment>
+          ))}
+        </View>
       </View>
     );
   };
@@ -508,8 +525,12 @@ export default function Today() {
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: top, paddingBottom: clearance + insets.bottom + 32 }]}>
         {/* 1. Greeting */}
         <View className="mx-margin mb-item" style={{ gap: 2 }}>
-          <T size={24} display style={{ color: burnt }}>
+          <T size={28} display style={{ color: burnt }}>
             {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
+          </T>
+          <T size={14} tone="muted">
+            {new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}
+            {planned > 0 && !prefs.paused ? ` · ${minutesText(planned)} planned` : ""}
           </T>
         </View>
 
@@ -706,8 +727,16 @@ export default function Today() {
             accessibilityState={{ expanded: moreOpen }}
             onPress={() => setMoreOpen((v) => !v)}
             className="min-h-[52px] flex-row items-center justify-between rounded-card bg-card px-inset active:opacity-75"
+            style={{ borderWidth: 0.5, borderColor: c.border }}
           >
-            <T weight="600">More</T>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flex: 1 }}>
+              <T weight="600">More</T>
+              {!moreOpen ? (
+                <T size={13} tone="muted" numberOfLines={1}>
+                  Swap · Lighter day · Plan
+                </T>
+              ) : null}
+            </View>
             <SymbolView
               {...symbolProps(moreOpen ? "chevron.up" : "chevron.down")}
               size={15}

@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
+import { useReduceMotion } from "@/lib/motion";
 import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 
 import type { MeterProps } from "./types";
@@ -16,15 +19,30 @@ function clock(ms: number) {
 export function Meter({ value = 0, min = 0, max = 1, label, valueText, kind = "bar", ringText, color, timer, bare }: MeterProps) {
   const c = useThemeColors();
   const dark = useAppColorScheme() === "dark";
+  const still = useReduceMotion();
   const tone = color ?? c.primary;
   const span = timer ? Math.max(1, timer.to.getTime() - timer.from.getTime()) : 0;
   const now = useNow(timer ? Math.min(1000, Math.max(100, Math.round(span / 400))) : "hour");
   const left = timer ? Math.min(Math.max(timer.to.getTime() - now.getTime(), 0), span) : 0;
   const share = timer ? left / span : max > min ? (Math.min(Math.max(value, min), max) - min) / (max - min) : 0;
   const shown = valueText ?? (timer ? clock(left) : `${Math.round(share * 100)}%`);
-  const thick = kind === "capacity" ? 12 : 4;
+  const thick = kind === "capacity" ? 12 : 5;
   // Alpha can only be appended to a six-digit hex.
   const track = /^#[0-9a-f]{6}$/i.test(tone) ? tone + (dark ? "47" : "2e") : c.muted;
+
+  const progress = useSharedValue(share);
+  useEffect(() => {
+    if (still || timer) {
+      progress.value = share;
+      return;
+    }
+    progress.value = withTiming(share, { duration: 420, easing: Easing.out(Easing.cubic) });
+  }, [progress, share, still, timer]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${Math.max(0, Math.min(1, progress.value)) * 100}%`,
+  }));
+
   return (
     <View
       accessible
@@ -40,7 +58,7 @@ export function Meter({ value = 0, min = 0, max = 1, label, valueText, kind = "b
         </View>
       )}
       <View style={{ height: thick, borderRadius: thick / 2, backgroundColor: track, overflow: "hidden" }}>
-        <View style={{ height: thick, width: `${share * 100}%`, borderRadius: thick / 2, backgroundColor: tone }} />
+        <Animated.View style={[{ height: thick, borderRadius: thick / 2, backgroundColor: tone }, fillStyle]} />
       </View>
     </View>
   );

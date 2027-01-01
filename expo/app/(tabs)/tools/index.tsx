@@ -37,7 +37,11 @@ export default function ToolsHome() {
         onPress={() => router.push(tool.route as never)}
         className="min-h-[56px] flex-row items-center gap-item px-inset py-item active:bg-secondary"
       >
-        <SymbolView {...symbolProps(tool.symbol, { android: tool.android as never })} size={22} tintColor={c.primary} />
+        <View
+          className="h-[38px] w-[38px] items-center justify-center rounded-[12px] bg-secondary"
+        >
+          <SymbolView {...symbolProps(tool.symbol, { android: tool.android as never })} size={19} tintColor={c.primary} />
+        </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <T weight="600">{tool.name}</T>
           {record ? (
@@ -104,7 +108,11 @@ export default function ToolsHome() {
                 onPress={() => router.push("/ai/practice-room")}
                 className="min-h-[56px] flex-row items-center gap-item px-inset py-item active:bg-secondary"
               >
-                <SymbolView {...symbolProps("bubble.left.and.bubble.right", { android: "forum" as never })} size={22} tintColor={c.primary} />
+                <View
+                  className="h-[38px] w-[38px] items-center justify-center rounded-[12px] bg-secondary"
+                >
+                  <SymbolView {...symbolProps("bubble.left.and.bubble.right", { android: "forum" as never })} size={19} tintColor={c.primary} />
+                </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
                   <T weight="600">Practice room</T>
                   <T size={13} tone="muted" numberOfLines={1}>

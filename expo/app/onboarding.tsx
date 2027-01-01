@@ -12,19 +12,29 @@ import {
   ScrollView,
   type ScrollViewInstance,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ChapterMapSvg } from "@/components/ChapterMapSvg";
 import { GoogleButton } from "@/components/GoogleButton";
+import { MiniPhoneDemo } from "@/components/onboarding/MiniPhoneDemo";
+import {
+  AmbientRingsSvg,
+  MomentumCurveSvg,
+  OverwhelmToClaritySvg,
+} from "@/components/onboarding/OnboardingArtwork";
 import { DarkCard, OnboardingBackdrop, SoftGlassDock } from "@/components/onboarding/StoryPrimitives";
-import { Chip, PrimaryButton } from "@/components/parts";
+import { Chip, DomainArt, PrimaryButton } from "@/components/parts";
 import { Slider } from "@/components/Slider";
 import { T } from "@/components/T";
 import { signInWithGoogle, useAccount } from "@/lib/auth";
 import { planMinutes } from "@/lib/engine";
 import { readable } from "@/lib/layout";
-import { GOAL_PRESETS } from "@/lib/onboarding-story";
+import { useReduceMotion } from "@/lib/motion";
+import { GENERAL_PRESET, GOAL_PRESETS, type GoalPreset } from "@/lib/onboarding-story";
 import { planDefaults } from "@/lib/samples";
 import {
   activitiesOf,
@@ -61,14 +71,19 @@ export default function Onboarding() {
   const p = useProfile();
   const today = useToday();
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isWide = winWidth >= 768;
+  const still = useReduceMotion();
   const account = useAccount();
   const onboardingVars = useMemo(() => vars(tokenVars(onboardingTokens)), []);
 
-  const [screen, setScreen] = useState(0); // 0: What it does, 1: Goal & time, 2: First step
+  const [screen, setScreen] = useState(0); // 0: Interactive story + mini phone, 1: Goal & time, 2: First step
   const [name, setName] = useState(p.id === "me" ? p.prefs.name : "");
   const [goal, setGoal] = useState(
     p.id === "me" ? (p.goals.find((g) => g.status === "active")?.title ?? "") : "",
   );
+  const [selectedPreset, setSelectedPreset] = useState<GoalPreset>(GOAL_PRESETS[0]);
+  const [demoScene, setDemoScene] = useState(0);
   const [dailyMinutes, setDailyMinutes] = useState(
     p.id === "me" ? p.prefs.dailyMinutes : planDefaults.dailyMinutes,
   );
@@ -137,7 +152,6 @@ export default function Onboarding() {
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       return;
     }
-    // Screen 2: finish and open user's own Today
     hapticSuccess();
     finishOnboarding();
     router.replace("/today");
@@ -152,6 +166,13 @@ export default function Onboarding() {
     } else {
       router.replace("/today");
     }
+  }, []);
+
+  const pickPreviewGoal = useCallback((preset: GoalPreset) => {
+    hapticTap();
+    setSelectedPreset(preset);
+    setGoal(preset.goalText);
+    setDemoScene(0);
   }, []);
 
   const google = () => {
@@ -175,8 +196,12 @@ export default function Onboarding() {
   const restSteps = planItems.slice(1);
   const totalMinutes = planMinutes(planIds, allActivities);
 
-  const topPad = insets.top + 8 + 44 + 16;
-  const bottomPad = keyboardOpen ? 40 : insets.bottom + 128;
+  const estimatedSteps = Math.max(1, Math.min(4, Math.floor(dailyMinutes / 12)));
+  const activePresetForDemo =
+    GOAL_PRESETS.find((pr) => pr.goalText === goal.trim()) ?? selectedPreset ?? GENERAL_PRESET;
+
+  const topPad = insets.top + 8 + 44 + 12;
+  const bottomPad = keyboardOpen ? 40 : insets.bottom + 124;
 
   const inputStyle = {
     minHeight: 54,
@@ -185,10 +210,13 @@ export default function Onboarding() {
     paddingVertical: 14,
     fontSize: 17,
     color: "#FFFFFF",
-    backgroundColor: "rgba(18, 11, 12, 0.90)",
+    backgroundColor: "rgba(18, 11, 12, 0.88)",
     borderWidth: 1.5,
-    borderColor: "#FFFFFF",
+    borderColor: "rgba(255, 232, 212, 0.55)",
   };
+
+  const enterAnim = (delay = 0) =>
+    still ? undefined : FadeInDown.duration(420).delay(delay);
 
   return (
     <ThemeOverrideProvider colors={onboardingTokens} scheme="dark" burntColor={ONBOARDING_BURNT}>
@@ -198,13 +226,16 @@ export default function Onboarding() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <OnboardingBackdrop />
+          <AmbientRingsSvg />
 
           <ScrollView
             ref={scrollRef}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
-              readable,
+              screen === 0 && isWide
+                ? { width: "100%", maxWidth: 960, alignSelf: "center" }
+                : readable,
               {
                 paddingHorizontal: 20,
                 paddingTop: topPad,
@@ -215,63 +246,171 @@ export default function Onboarding() {
           >
             {screen === 0 ? (
               <>
-                <View style={{ gap: 10 }}>
-                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: ONBOARDING_BURNT }}>
-                    LIFEMAXXING
-                  </T>
-                  <T
-                    size={34}
-                    display
-                    accessibilityRole="header"
-                    style={{
-                      color: "#FFFBF7",
-                      letterSpacing: -0.6,
-                      lineHeight: 40,
-                      textShadowColor: "rgba(0,0,0,0.35)",
-                      textShadowOffset: { width: 0, height: 2 },
-                      textShadowRadius: 8,
-                    }}
+                <View
+                  style={
+                    isWide
+                      ? { flexDirection: "row", alignItems: "center", gap: 36, paddingTop: 12 }
+                      : { gap: 20 }
+                  }
+                >
+                  {/* Editorial narrative column */}
+                  <Animated.View entering={enterAnim(0)} style={{ flex: isWide ? 1 : undefined, gap: 14 }}>
+                    <View style={{ gap: 10 }}>
+                      <T
+                        size={12}
+                        weight="700"
+                        style={{ letterSpacing: 1.8, color: "#FFC899" }}
+                      >
+                        LIFEMAXXING
+                      </T>
+                      <T
+                        size={isWide ? 38 : 32}
+                        display
+                        accessibilityRole="header"
+                        style={{
+                          color: "#FFFBF7",
+                          letterSpacing: -0.7,
+                          lineHeight: isWide ? 44 : 38,
+                          textShadowColor: "rgba(0,0,0,0.35)",
+                          textShadowOffset: { width: 0, height: 2 },
+                          textShadowRadius: 8,
+                        }}
+                      >
+                        Turn your goal into one small step you can do today.
+                      </T>
+                      <T size={16} style={{ color: "rgba(255, 245, 234, 0.90)", lineHeight: 23 }}>
+                        When a goal feels too big to start, clarity disappears. LifeMaxxing breaks it into one calm, realistic action matched to your time today.
+                      </T>
+                    </View>
+
+                    {/* Personalize the live miniature phone right on Screen 1 */}
+                    <View style={{ gap: 8 }}>
+                      <T size={12} weight="700" style={{ letterSpacing: 1.2, color: "rgba(255, 224, 194, 0.80)" }}>
+                        TRY A GOAL IN THE PREVIEW
+                      </T>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                        {GOAL_PRESETS.map((preset) => {
+                          const selected = activePresetForDemo.id === preset.id;
+                          return (
+                            <Pressable
+                              key={preset.id}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                              onPress={() => pickPreviewGoal(preset)}
+                              style={{
+                                minHeight: 36,
+                                paddingHorizontal: 12,
+                                borderRadius: 99,
+                                justifyContent: "center",
+                                backgroundColor: selected ? "#FFE4C7" : "rgba(20, 12, 13, 0.56)",
+                                borderWidth: 1,
+                                borderColor: selected ? "#FFE4C7" : "rgba(255, 232, 212, 0.25)",
+                              }}
+                            >
+                              <T
+                                size={13}
+                                weight="600"
+                                style={{ color: selected ? "#2B1505" : "#FFF3E8" }}
+                              >
+                                {preset.label}
+                              </T>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    {isWide ? (
+                      <DarkCard style={{ gap: 10, paddingVertical: 14 }}>
+                        <MomentumCurveSvg activeStep={demoScene} />
+                      </DarkCard>
+                    ) : null}
+                  </Animated.View>
+
+                  {/* Realistic interactive miniature phone */}
+                  <Animated.View
+                    entering={enterAnim(140)}
+                    style={{ alignItems: "center", justifyContent: "center" }}
                   >
-                    Turn your goal into one small step you can do today.
-                  </T>
-                  <T size={17} style={{ color: "rgba(255, 245, 234, 0.92)", lineHeight: 24 }}>
-                    No long setup and no pressure. Pick something that matters, choose how much time you have, and start with one doable step.
-                  </T>
+                    <MiniPhoneDemo
+                      preset={activePresetForDemo}
+                      sceneIndex={demoScene}
+                      onSceneChange={setDemoScene}
+                    />
+                  </Animated.View>
                 </View>
 
-                <DarkCard strong style={{ gap: 16 }}>
-                  <View style={{ gap: 4 }}>
-                    <T size={16} weight="600" style={{ color: "#FFFBF7" }}>
-                      1. Pick one goal
-                    </T>
-                    <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
-                      Type your own or tap an example.
-                    </T>
-                  </View>
-                  <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)" }} />
-                  <View style={{ gap: 4 }}>
-                    <T size={16} weight="600" style={{ color: "#FFFBF7" }}>
-                      2. Get one small step
-                    </T>
-                    <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
-                      Matched to your time, with a 2-minute option when energy is low.
-                    </T>
-                  </View>
-                  <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)" }} />
-                  <View style={{ gap: 4 }}>
-                    <T size={16} weight="600" style={{ color: "#FFFBF7" }}>
-                      3. Keep it private
-                    </T>
-                    <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
-                      Everything stays on this phone. Sign-in is optional.
-                    </T>
-                  </View>
-                </DarkCard>
+                {!isWide ? (
+                  <Animated.View entering={enterAnim(220)}>
+                    <DarkCard style={{ gap: 10, paddingVertical: 14 }}>
+                      <MomentumCurveSvg activeStep={demoScene} />
+                    </DarkCard>
+                  </Animated.View>
+                ) : null}
+
+                {/* 3 concise value pillars + custom SVG transformation diagram */}
+                <Animated.View entering={enterAnim(280)}>
+                  <DarkCard strong style={{ gap: 14 }}>
+                    <OverwhelmToClaritySvg compact />
+                    <View style={{ gap: 10 }}>
+                      {[
+                        {
+                          n: "1",
+                          title: "Pick what matters",
+                          body: "One personal goal — type your own or tap an example.",
+                        },
+                        {
+                          n: "2",
+                          title: "Start with one doable step",
+                          body: "Matched to your time, with a 2-minute option on low-energy days.",
+                        },
+                        {
+                          n: "3",
+                          title: "Keep it private",
+                          body: "Everything stays on this device. Sign-in is always optional.",
+                        },
+                      ].map((item, idx) => (
+                        <View key={item.n}>
+                          {idx > 0 ? (
+                            <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.10)", marginBottom: 10 }} />
+                          ) : null}
+                          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+                            <View
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 12,
+                                backgroundColor: "rgba(242, 140, 56, 0.24)",
+                                borderWidth: 1,
+                                borderColor: "rgba(255, 198, 148, 0.45)",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                marginTop: 1,
+                              }}
+                            >
+                              <T size={12} weight="700" style={{ color: "#FFE0C2" }}>
+                                {item.n}
+                              </T>
+                            </View>
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <T size={15} weight="600" style={{ color: "#FFFBF7" }}>
+                                {item.title}
+                              </T>
+                              <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+                                {item.body}
+                              </T>
+                            </View>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  </DarkCard>
+                </Animated.View>
               </>
             ) : screen === 1 ? (
               <>
-                <View style={{ gap: 8 }}>
-                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: ONBOARDING_BURNT }}>
+                <Animated.View entering={enterAnim(0)} style={{ gap: 8 }}>
+                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: "#FFC899" }}>
                     STEP 2 OF 3
                   </T>
                   <T
@@ -286,80 +425,101 @@ export default function Onboarding() {
                       textShadowRadius: 8,
                     }}
                   >
-                    Your goal and time
+                    Make it about you
                   </T>
                   <T size={16} style={{ color: "rgba(255, 245, 234, 0.90)" }}>
-                    Tap an example or write your own. You can change this anytime.
+                    {goal.trim()
+                      ? `We pre-filled "${goal.trim()}" from your preview. Adjust it or start fresh.`
+                      : "Tap an example or write your own goal. You can change this anytime."}
                   </T>
-                </View>
+                </Animated.View>
 
-                <DarkCard strong style={{ gap: 18 }}>
-                  <View style={{ gap: 8 }}>
-                    <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
-                      Example goals
-                    </T>
-                    <View className="flex-row flex-wrap" style={{ gap: 8 }}>
-                      {GOAL_PRESETS.map((preset) => (
-                        <Chip
-                          key={preset.id}
-                          label={preset.label}
-                          selected={goal.trim() === preset.goalText}
-                          onPress={() => setGoal(preset.goalText)}
-                        />
-                      ))}
+                <Animated.View entering={enterAnim(80)}>
+                  <DarkCard style={{ gap: 8, paddingVertical: 14 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <T size={12} weight="700" style={{ letterSpacing: 1.2, color: "#FFC899" }}>
+                        YOUR DAILY FIT
+                      </T>
+                      <T size={13} weight="600" style={{ color: "#FFFBF7" }}>
+                        ~{estimatedSteps} small {estimatedSteps === 1 ? "step" : "steps"} · {minutesText(dailyMinutes)}
+                      </T>
                     </View>
-                  </View>
+                    <OverwhelmToClaritySvg compact />
+                  </DarkCard>
+                </Animated.View>
 
-                  <View style={{ gap: 8 }}>
-                    <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
-                      Your goal (optional)
-                    </T>
-                    <TextInput
-                      accessibilityLabel="Your goal"
-                      value={goal}
-                      onChangeText={setGoal}
-                      placeholder="Write a goal in your own words"
-                      placeholderTextColor="rgba(255, 240, 224, 0.65)"
-                      multiline
-                      style={[inputStyle, { minHeight: 74, textAlignVertical: "top" }]}
+                <Animated.View entering={enterAnim(140)}>
+                  <DarkCard strong style={{ gap: 18 }}>
+                    <View style={{ gap: 8 }}>
+                      <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
+                        Example goals
+                      </T>
+                      <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                        {GOAL_PRESETS.map((preset) => (
+                          <Chip
+                            key={preset.id}
+                            label={preset.label}
+                            selected={goal.trim() === preset.goalText}
+                            onPress={() => {
+                              setSelectedPreset(preset);
+                              setGoal(preset.goalText);
+                            }}
+                          />
+                        ))}
+                      </View>
+                    </View>
+
+                    <View style={{ gap: 8 }}>
+                      <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
+                        Your goal (optional)
+                      </T>
+                      <TextInput
+                        accessibilityLabel="Your goal"
+                        value={goal}
+                        onChangeText={setGoal}
+                        placeholder="Write a goal in your own words"
+                        placeholderTextColor="rgba(255, 240, 224, 0.58)"
+                        multiline
+                        style={[inputStyle, { minHeight: 74, textAlignVertical: "top" }]}
+                      />
+                    </View>
+
+                    <Slider
+                      label="Time available today"
+                      value={dailyMinutes}
+                      min={10}
+                      max={120}
+                      step={5}
+                      exact
+                      defaultValue={planDefaults.dailyMinutes}
+                      format={(v) => minutesText(v)}
+                      minLabel="10 min"
+                      maxLabel="2 h"
+                      detail="Start small so it feels easy to finish."
+                      onChange={setDailyMinutes}
                     />
-                  </View>
 
-                  <Slider
-                    label="Time available today"
-                    value={dailyMinutes}
-                    min={10}
-                    max={120}
-                    step={5}
-                    exact
-                    defaultValue={planDefaults.dailyMinutes}
-                    format={(v) => minutesText(v)}
-                    minLabel="10 min"
-                    maxLabel="2 h"
-                    detail="Start small so it feels easy to finish."
-                    onChange={setDailyMinutes}
-                  />
-
-                  <View style={{ gap: 8 }}>
-                    <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
-                      What should we call you? (optional)
-                    </T>
-                    <TextInput
-                      accessibilityLabel="What should we call you?"
-                      value={name}
-                      onChangeText={setName}
-                      placeholder="Your first name"
-                      placeholderTextColor="rgba(255, 240, 224, 0.65)"
-                      returnKeyType="done"
-                      style={inputStyle}
-                    />
-                  </View>
-                </DarkCard>
+                    <View style={{ gap: 8 }}>
+                      <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
+                        What should we call you? (optional)
+                      </T>
+                      <TextInput
+                        accessibilityLabel="What should we call you?"
+                        value={name}
+                        onChangeText={setName}
+                        placeholder="Your first name"
+                        placeholderTextColor="rgba(255, 240, 224, 0.58)"
+                        returnKeyType="done"
+                        style={inputStyle}
+                      />
+                    </View>
+                  </DarkCard>
+                </Animated.View>
               </>
             ) : (
               <>
-                <View style={{ gap: 8 }}>
-                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: ONBOARDING_BURNT }}>
+                <Animated.View entering={enterAnim(0)} style={{ gap: 8 }}>
+                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: "#FFC899" }}>
                     STEP 3 OF 3
                   </T>
                   <T
@@ -374,96 +534,130 @@ export default function Onboarding() {
                       textShadowRadius: 8,
                     }}
                   >
-                    {firstStep ? "Your first step" : "Ready when you are"}
+                    {firstStep
+                      ? `${name.trim() ? `${name.trim()}, ` : ""}your first step is ready`
+                      : "Ready when you are"}
                   </T>
                   <T size={16} style={{ color: "rgba(255, 245, 234, 0.90)" }}>
                     {firstStep
                       ? `For "${goal.trim()}" — ${minutesText(totalMinutes)} of your ${minutesText(dailyMinutes)}.`
-                      : "You can open your empty Today now and add a goal whenever you want."}
+                      : "Open your clean Today screen and add a goal whenever you want."}
                   </T>
-                </View>
+                </Animated.View>
 
                 {firstStep ? (
-                  <DarkCard highlighted strong style={{ gap: 14 }}>
-                    <View style={{ gap: 4 }}>
-                      <T size={12} weight="700" style={{ letterSpacing: 1.4, color: "#FFB37A" }}>
-                        NEXT STEP
-                      </T>
-                      <T size={24} display style={{ color: "#FFFBF7" }}>
-                        {firstStep.title}
-                      </T>
-                      <T size={14} style={{ color: "rgba(255, 240, 224, 0.85)" }}>
-                        {domainOf(p, firstStep.domain).short} · {minutesText(firstStep.minutes)}
-                      </T>
-                    </View>
-                    <PrimaryButton
-                      label="Start my first step"
-                      icon="play.fill"
-                      onPress={() => startFirstStep(firstStep.id)}
-                    />
-                    {restSteps.length > 0 ? (
-                      <View style={{ gap: 6, borderTopWidth: 1, borderColor: "rgba(255,255,255,0.12)", paddingTop: 12 }}>
-                        <T size={12} weight="700" style={{ letterSpacing: 1.2, color: "rgba(255, 240, 224, 0.72)" }}>
-                          ALSO IN TODAY
-                        </T>
-                        {restSteps.map((step) => (
-                          <T key={step.id} size={14} style={{ color: "rgba(255, 245, 234, 0.88)" }}>
-                            {step.title} · {minutesText(step.minutes)}
+                  <Animated.View entering={enterAnim(100)}>
+                    <DarkCard highlighted strong style={{ gap: 16 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                        <DomainArt domain={domainOf(p, firstStep.domain)} rounded={14} style={{ width: 60, height: 60 }} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <T size={11} weight="700" style={{ letterSpacing: 1.4, color: "#FFB37A" }}>
+                            CHAPTER 1 · STEP 1 OF 10
                           </T>
-                        ))}
+                          <T size={22} display style={{ color: "#FFFBF7", lineHeight: 26 }}>
+                            {firstStep.title}
+                          </T>
+                          <T size={13} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
+                            {domainOf(p, firstStep.domain).short} · {minutesText(firstStep.minutes)}
+                          </T>
+                        </View>
                       </View>
-                    ) : null}
-                  </DarkCard>
+
+                      <ChapterMapSvg chapterNumber={1} stepInChapter={0} chapterLength={10} compact />
+
+                      <PrimaryButton
+                        label="Start my first step"
+                        icon="play.fill"
+                        onPress={() => startFirstStep(firstStep.id)}
+                      />
+
+                      {restSteps.length > 0 ? (
+                        <View style={{ gap: 8, borderTopWidth: 1, borderColor: "rgba(255,255,255,0.12)", paddingTop: 12 }}>
+                          <T size={11} weight="700" style={{ letterSpacing: 1.3, color: "rgba(255, 240, 224, 0.72)" }}>
+                            LATER TODAY
+                          </T>
+                          {restSteps.map((step, i) => (
+                            <View key={step.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                              <View
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 10,
+                                  backgroundColor: "rgba(255,255,255,0.12)",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                }}
+                              >
+                                <T size={11} weight="700" style={{ color: "rgba(255,245,234,0.85)" }}>
+                                  {i + 2}
+                                </T>
+                              </View>
+                              <T size={14} style={{ color: "rgba(255, 245, 234, 0.90)", flex: 1 }}>
+                                {step.title}
+                              </T>
+                              <T size={13} style={{ color: "rgba(255, 240, 224, 0.68)" }}>
+                                {minutesText(step.minutes)}
+                              </T>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </DarkCard>
+                  </Animated.View>
                 ) : (
-                  <DarkCard strong style={{ gap: 12 }}>
-                    <T size={16} style={{ color: "#FFFBF7" }}>
-                      No goal picked yet. You can add one right on Today, or explore activities first.
-                    </T>
-                    <PrimaryButton label="Open my Today" onPress={() => startFirstStep()} />
-                  </DarkCard>
+                  <Animated.View entering={enterAnim(100)}>
+                    <DarkCard strong style={{ gap: 12 }}>
+                      <T size={16} style={{ color: "#FFFBF7" }}>
+                        No goal picked yet. You can add one right on Today, or explore activities first.
+                      </T>
+                      <PrimaryButton label="Open my Today" onPress={() => startFirstStep()} />
+                    </DarkCard>
+                  </Animated.View>
                 )}
 
-                <DarkCard strong style={{ gap: 12 }}>
-                  {account.status === "signedIn" ? (
-                    <>
-                      <T size={18} display style={{ color: ONBOARDING_BURNT }}>
-                        Signed in
-                      </T>
-                      <T size={14} style={{ color: "rgba(255, 240, 224, 0.84)" }}>
-                        {account.email || "Your account"}
-                      </T>
-                    </>
-                  ) : (
-                    <>
-                      <T size={18} display style={{ color: ONBOARDING_BURNT }}>
-                        Sign in (optional)
-                      </T>
-                      <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
-                        Your goal and steps stay on this phone either way.
-                      </T>
-                      <GoogleButton onPress={google} disabled={authBusy} />
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => router.push("/sign-in")}
-                        className="min-h-[48px] items-center justify-center rounded-control px-inset active:opacity-75"
-                        style={{
-                          backgroundColor: "rgba(255,255,255,0.10)",
-                          borderWidth: 1,
-                          borderColor: "rgba(255,255,255,0.20)",
-                        }}
-                      >
-                        <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
-                          Continue with email
+                <Animated.View entering={enterAnim(180)}>
+                  <DarkCard style={{ gap: 12 }}>
+                    {account.status === "signedIn" ? (
+                      <>
+                        <T size={18} display style={{ color: ONBOARDING_BURNT }}>
+                          Signed in
                         </T>
-                      </Pressable>
-                      {authError ? (
-                        <T size={13} tone="destructive">
-                          {authError}
+                        <T size={14} style={{ color: "rgba(255, 240, 224, 0.84)" }}>
+                          {account.email || "Your account"}
                         </T>
-                      ) : null}
-                    </>
-                  )}
-                </DarkCard>
+                      </>
+                    ) : (
+                      <>
+                        <T size={17} display style={{ color: ONBOARDING_BURNT }}>
+                          Save with an account (optional)
+                        </T>
+                        <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+                          Your goal and steps already stay safely on this phone.
+                        </T>
+                        <GoogleButton onPress={google} disabled={authBusy} />
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => router.push("/sign-in")}
+                          className="min-h-[48px] items-center justify-center rounded-control px-inset active:opacity-75"
+                          style={{
+                            backgroundColor: "rgba(255,255,255,0.09)",
+                            borderWidth: 1,
+                            borderColor: "rgba(255,255,255,0.18)",
+                          }}
+                        >
+                          <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
+                            Continue with email
+                          </T>
+                        </Pressable>
+                        {authError ? (
+                          <T size={13} tone="destructive">
+                            {authError}
+                          </T>
+                        ) : null}
+                      </>
+                    )}
+                  </DarkCard>
+                </Animated.View>
               </>
             )}
           </ScrollView>
@@ -489,7 +683,14 @@ export default function Onboarding() {
               locations={[0, 0.65, 1]}
               style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" }}
             />
-            <View style={[readable, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }]}>
+            <View
+              style={[
+                screen === 0 && isWide
+                  ? { width: "100%", maxWidth: 960, alignSelf: "center" }
+                  : readable,
+                { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
+              ]}
+            >
               <View
                 accessibilityRole="progressbar"
                 accessibilityLabel={`Step ${screen + 1} of ${TOTAL_SCREENS}`}

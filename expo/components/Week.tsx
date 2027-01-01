@@ -24,11 +24,17 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
   const sessions = stats.reduce((s, d) => s + d.count, 0);
   const minutes = stats.reduce((s, d) => s + d.minutes, 0);
   const summary = `${sessions} of ${target} sessions this week, ${minutes} minutes across ${active} days.`;
-  const label = (i: number, s: DayStat) => (
-    <T size={13} tone={s.key === today ? "default" : "muted"} weight={s.key === today ? "700" : "400"} style={{ textAlign: "center" }}>
-      {letters[i]}
-    </T>
-  );
+  const label = (i: number, s: DayStat) => {
+    const isToday = s.key === today;
+    return (
+      <View style={{ alignItems: "center", gap: 3 }}>
+        <T size={13} tone={isToday ? "default" : "muted"} weight={isToday ? "700" : "400"} style={{ textAlign: "center" }}>
+          {letters[i]}
+        </T>
+        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: isToday ? c.primary : "transparent" }} />
+      </View>
+    );
+  };
   const number = (s: DayStat) =>
     density === "data" ? (
       <T size={13} tone="muted" tabular style={{ textAlign: "center" }}>{s.minutes || ""}</T>
@@ -109,7 +115,15 @@ export function Week({ stats, today, target, density, height = 96 }: Props) {
           <View key={s.key} style={{ flex: 1, gap: 6 }}>
             {number(s)}
             <View style={{ height, justifyContent: "flex-end", borderBottomWidth: 0.5, borderColor: c.border }}>
-              <View style={{ height: s.minutes ? Math.max(4, (s.minutes / peak) * height) : 0, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: c.primary }} />
+              <View
+                style={{
+                  height: s.minutes ? Math.max(5, (s.minutes / peak) * height) : 0,
+                  borderTopLeftRadius: 5,
+                  borderTopRightRadius: 5,
+                  backgroundColor: s.key === today ? c.primary : c.primary,
+                  opacity: s.key === today ? 1 : 0.72,
+                }}
+              />
             </View>
             {label(i, s)}
           </View>

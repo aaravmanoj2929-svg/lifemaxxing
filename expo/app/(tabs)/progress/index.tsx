@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ChapterMapSvg } from "@/components/ChapterMapSvg";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Meter, ProgressRing } from "@/components/native";
 import { PrimaryButton, SectionTitle } from "@/components/parts";
@@ -122,23 +123,53 @@ export default function Progress() {
         ]}
       >
         {/* 1. This week first */}
-        <View className="mb-inset rounded-card bg-card p-inset" style={{ gap: 6 }}>
+        <View
+          className="mb-inset rounded-card bg-card p-inset"
+          style={{ gap: 12, borderWidth: 0.5, borderColor: c.border }}
+        >
           <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
             THIS WEEK
           </T>
-          <T size={22} display style={{ color: burnt }}>
-            {weekCompletions.length} {weekCompletions.length === 1 ? "step" : "steps"} · {minutesText(weekActiveMinutes)}
-          </T>
-          <T size={14} tone="muted">
-            {weekRestDays} rest {weekRestDays === 1 ? "day" : "days"} this week.
-            {p.prefs.streaks && d.run > 0 ? ` ${d.run}-day streak.` : ""}
+          <View className="flex-row" style={{ gap: 12 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T size={28} display tabular style={{ color: burnt }}>
+                {weekCompletions.length}
+              </T>
+              <T size={13} tone="muted">
+                {weekCompletions.length === 1 ? "Step" : "Steps"}
+              </T>
+            </View>
+            <View style={{ width: 0.5, backgroundColor: c.border }} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T size={28} display tabular style={{ color: burnt }}>
+                {weekActiveMinutes}
+              </T>
+              <T size={13} tone="muted">
+                Minutes
+              </T>
+            </View>
+            <View style={{ width: 0.5, backgroundColor: c.border }} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T size={28} display tabular style={{ color: burnt }}>
+                {p.prefs.streaks ? d.run : weekRestDays}
+              </T>
+              <T size={13} tone="muted">
+                {p.prefs.streaks ? "Day streak" : weekRestDays === 1 ? "Rest day" : "Rest days"}
+              </T>
+            </View>
+          </View>
+          <T size={13} tone="muted">
+            {weekRestDays} rest {weekRestDays === 1 ? "day" : "days"} built in this week.
           </T>
         </View>
 
         <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />
 
         {/* 2. Your goal */}
-        <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 10 }}>
+        <View
+          className="mt-group rounded-card bg-card p-inset"
+          style={{ gap: 10, borderWidth: 0.5, borderColor: c.border }}
+        >
           <View className="flex-row items-center justify-between" style={{ gap: 8 }}>
             <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
               YOUR GOAL
@@ -162,6 +193,14 @@ export default function Progress() {
               <T size={14} tone="muted">
                 {formatChapterLabel(d.chapterState)} · {goalSessionsThisWeek} of {activeGoal.perWeek} this week
               </T>
+              {d.gameFeatures ? (
+                <ChapterMapSvg
+                  chapterNumber={d.chapterState.chapterNumber}
+                  stepInChapter={d.chapterState.stepInChapter}
+                  chapterLength={d.chapterState.chapterLength}
+                  compact
+                />
+              ) : null}
               <Meter
                 label="Progress this week"
                 value={Math.min(goalSessionsThisWeek, activeGoal.perWeek)}

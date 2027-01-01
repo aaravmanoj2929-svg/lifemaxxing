@@ -1,11 +1,23 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { View } from "react-native";
-import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedProps,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
+import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
 
 import { T } from "@/components/T";
 import { formatChapterLabel } from "@/lib/chapters";
+import { useReduceMotion } from "@/lib/motion";
 import { useThemeColors } from "@/lib/theme";
 import type { ChapterLength } from "@/lib/types";
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 type Point = { x: number; y: number };
 
@@ -61,7 +73,7 @@ type ChapterMapSvgProps = {
 
 /**
  * Winding SVG chapter path for 5, 10, or 20 steps.
- * Static and calm (honors Reduce Motion cleanly) with full accessibility labelling.
+ * Softly highlights the next step (static under Reduce Motion) with full accessibility labelling.
  */
 export function ChapterMapSvg({
   chapterNumber,
@@ -71,6 +83,26 @@ export function ChapterMapSvg({
   showLabel = false,
 }: ChapterMapSvgProps) {
   const c = useThemeColors();
+  const still = useReduceMotion();
+  const halo = useSharedValue(0);
+
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(halo);
+      halo.value = 0.35;
+      return;
+    }
+    halo.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(halo);
+  }, [halo, still]);
+
   const rows = Math.ceil(chapterLength / PER_ROW);
   const rowHeight = compact ? 34 : 46;
   const topPad = compact ? 18 : 24;
@@ -88,6 +120,11 @@ export function ChapterMapSvg({
   const label = formatChapterLabel({ chapterNumber, stepInChapter, chapterLength });
   const nodeR = compact ? (chapterLength === 20 ? 7 : 8.5) : chapterLength === 20 ? 10 : 12;
 
+  const haloProps = useAnimatedProps(() => ({
+    opacity: 0.14 + halo.value * 0.2,
+    r: nodeR + 5 + halo.value * 2.5,
+  }));
+
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ gap: 6 }}>
       {showLabel ? (
@@ -104,11 +141,12 @@ export function ChapterMapSvg({
         <Path
           d={fullPath}
           stroke={c.border}
-          strokeWidth={compact ? 3 : 4}
+          strokeWidth={compact ? 2.5 : 3.5}
           strokeLinecap="round"
           strokeLinejoin="round"
+          strokeDasharray="4 6"
           fill="none"
-          opacity={0.9}
+          opacity={0.85}
         />
         {donePath ? (
           <Path
@@ -125,15 +163,24 @@ export function ChapterMapSvg({
           const completed = step <= stepInChapter;
           const isNext = step === stepInChapter + 1;
           return (
-            <Circle
-              key={step}
-              cx={pt.x}
-              cy={pt.y}
-              r={isNext ? nodeR + 1.5 : nodeR}
-              fill={completed ? c.primary : c.card}
-              stroke={completed || isNext ? c.primary : c.border}
-              strokeWidth={isNext ? 2.5 : completed ? 0 : 1.5}
-            />
+            <G key={step}>
+              {isNext ? (
+                <AnimatedCircle
+                  cx={pt.x}
+                  cy={pt.y}
+                  fill={c.primary}
+                  animatedProps={haloProps}
+                />
+              ) : null}
+              <Circle
+                cx={pt.x}
+                cy={pt.y}
+                r={isNext ? nodeR + 1.5 : nodeR}
+                fill={completed ? c.primary : c.card}
+                stroke={completed || isNext ? c.primary : c.border}
+                strokeWidth={isNext ? 2.5 : completed ? 0 : 1.5}
+              />
+            </G>
           );
         })}
         {!compact

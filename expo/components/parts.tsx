@@ -12,9 +12,19 @@ import { T } from "./T";
 
 /** Inset grouped rows on one surface, hairlines between them starting at the text edge. */
 export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const dark = useAppColorScheme() === "dark";
   const items = Children.toArray(children).filter(Boolean);
   return (
-    <View className="overflow-hidden rounded-card bg-card" style={style}>
+    <View
+      className="overflow-hidden rounded-card bg-card"
+      style={[
+        {
+          borderWidth: 0.5,
+          borderColor: dark ? "rgba(255,255,255,0.09)" : "rgba(42,37,34,0.08)",
+        },
+        style,
+      ]}
+    >
       {items.map((child, i) => (
         <View key={i}>
           {i > 0 ? <View className="ml-inset h-hairline bg-border" /> : null}
@@ -111,12 +121,24 @@ export function DomainArt({ domain, style, rounded = radius.card }: { domain: Do
 
 export function PrimaryButton({ label, onPress, disabled, icon }: { label: string; onPress: () => void; disabled?: boolean; icon?: Parameters<typeof symbolProps>[0] }) {
   const c = useThemeColors();
+  const dark = useAppColorScheme() === "dark";
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
+      style={
+        !disabled && !dark
+          ? {
+              shadowColor: c.primary,
+              shadowOpacity: 0.22,
+              shadowRadius: 10,
+              shadowOffset: { width: 0, height: 4 },
+              elevation: 3,
+            }
+          : undefined
+      }
       className={`min-h-[52px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-inset active:opacity-85 ${disabled ? "opacity-40" : ""}`}
     >
       {icon ? <SymbolView {...symbolProps(icon)} size={20} tintColor={c.primaryForeground} /> : null}

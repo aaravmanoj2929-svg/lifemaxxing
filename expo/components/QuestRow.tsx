@@ -1,7 +1,10 @@
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
+import { useEffect } from "react";
 import { Pressable, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 
+import { useReduceMotion } from "@/lib/motion";
 import { domainOf, useProfile } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
@@ -32,7 +35,26 @@ type Props = {
 export function QuestRow({ activity, done, onToggle, onPress, onSwap, note, picture, strong, trailing }: Props) {
   const c = useThemeColors();
   const p = useProfile();
+  const still = useReduceMotion();
   const domain = domainOf(p, activity.domain);
+  const checkScale = useSharedValue(1);
+
+  useEffect(() => {
+    if (still) return;
+    if (done) {
+      checkScale.value = withSequence(
+        withTiming(0.84, { duration: 90 }),
+        withSpring(1, { dampingRatio: 0.65, duration: 240 }),
+      );
+    } else {
+      checkScale.value = withSpring(1, { dampingRatio: 0.9, duration: 180 });
+    }
+  }, [checkScale, done, still]);
+
+  const checkAnim = useAnimatedStyle(() => ({
+    transform: [{ scale: checkScale.value }],
+  }));
+
   return (
     <View className="flex-row items-center">
       {onToggle ? (
@@ -43,11 +65,14 @@ export function QuestRow({ activity, done, onToggle, onPress, onSwap, note, pict
           onPress={onToggle}
           className="h-[52px] w-[44px] items-start justify-center active:opacity-60"
         >
-          <View
-            style={{ width: 28, height: 28, borderRadius: 14, borderWidth: done ? 0 : 1.5, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" }}
+          <Animated.View
+            style={[
+              { width: 28, height: 28, borderRadius: 14, borderWidth: done ? 0 : 1.5, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" },
+              checkAnim,
+            ]}
           >
             {done ? <SymbolView {...symbolProps("checkmark")} size={16} tintColor={c.primaryForeground} /> : null}
-          </View>
+          </Animated.View>
         </Pressable>
       ) : null}
       <Pressable

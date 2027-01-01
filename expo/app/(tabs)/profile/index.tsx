@@ -13,6 +13,7 @@ import { readable } from "@/lib/layout";
 import { clearAllRuns } from "@/lib/runs-store";
 import { sampleOrder } from "@/lib/samples";
 import { domainOf, eraseMine, resetExamples, resetMyProgress, switchProfile, useAppState } from "@/lib/store";
+import { useThemeColors } from "@/lib/theme";
 import { themes } from "@/lib/themes";
 import { layoutLabel, minutesText } from "@/lib/words";
 
@@ -21,6 +22,7 @@ export default function ProfileTab() {
   const { p } = d;
   const state = useAppState();
   const toast = useToast();
+  const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const [confirm, setConfirm] = useState<"erase" | "progress" | null>(null);
@@ -44,13 +46,35 @@ export default function ProfileTab() {
         },
       ]}
     >
-      <View style={{ paddingHorizontal: 4, gap: 2 }}>
-        <T size={28} display>{p.prefs.name || "You"}</T>
-        <T tone="muted">
-          {d.gameFeatures ? `Level ${d.level.level} · ` : ""}
-          {layoutLabel[p.prefs.archetype]} layout
-          {p.sample ? " · example" : ""}
-        </T>
+      <View
+        className="flex-row items-center rounded-card bg-card p-inset"
+        style={{ gap: 14, borderWidth: 0.5, borderColor: c.border }}
+      >
+        <View
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: 26,
+            backgroundColor: c.secondary,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: 1,
+            borderColor: c.border,
+          }}
+        >
+          <T size={20} display style={{ color: c.primary }}>
+            {(p.prefs.name.trim()[0] || "Y").toUpperCase()}
+          </T>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T size={24} display>{p.prefs.name || "You"}</T>
+          <T size={13} tone="muted">
+            {d.gameFeatures ? `Level ${d.level.level} · ` : ""}
+            {layoutLabel[p.prefs.archetype]} layout
+            {p.prefs.streaks && d.run > 0 ? ` · ${d.run}-day streak` : ""}
+            {p.sample ? " · example" : ""}
+          </T>
+        </View>
       </View>
 
       <Group>
