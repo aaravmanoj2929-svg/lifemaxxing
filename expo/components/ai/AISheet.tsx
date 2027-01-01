@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { useAccount } from "@/lib/auth";
 import { AI_CONSENT_INFO, type AIFeatureId, type AISheetStatus, isAIFeaturesVisible } from "@/lib/ai/types";
 import { readable } from "@/lib/layout";
 import { symbolProps } from "@/lib/symbols";
@@ -78,9 +79,13 @@ export function AISheet({
   const c = useThemeColors();
   const burnt = useBurnt();
   const insets = useSafeAreaInsets();
+  const account = useAccount();
   const consent = AI_CONSENT_INFO[feature];
   const [showDevStrip, setShowDevStrip] = useState(false);
-  const devVisible = isAIFeaturesVisible();
+  const devVisible = typeof __DEV__ !== "undefined" && __DEV__ && isAIFeaturesVisible();
+  const signedOutBlocked = account.status === "signedOut";
+  const authLoading = account.status === "loading";
+  const effectiveStatus: AISheetStatus = signedOutBlocked ? "signedOut" : status;
 
   const cardStyle = {
     backgroundColor: c.card,
@@ -107,9 +112,9 @@ export function AISheet({
       <View style={{ gap: 4 }}>
         <View className="flex-row items-center justify-between" style={{ gap: 8 }}>
           <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
-            ASSISTANT · {isSample && status === "result" ? "SAMPLE" : "OPTIONAL"}
+            ASSISTANT · {signedOutBlocked ? "SIGN IN REQUIRED" : isSample && effectiveStatus === "result" ? "SAMPLE" : "OPTIONAL"}
           </T>
-          {typeof remainingToday === "number" && !isSample ? (
+          {typeof remainingToday === "number" && !isSample && !signedOutBlocked ? (
             <T size={12} tone="muted" tabular>
               {remainingToday} left today
             </T>
@@ -123,7 +128,7 @@ export function AISheet({
         </T>
       </View>
 
-      {status === "idle" ? (
+      {effectiveStatus === "idle" ? (
         <>
           <View style={cardStyle}>
             {inputContent}
@@ -131,9 +136,9 @@ export function AISheet({
               AI suggests. You edit and approve before anything changes.
             </T>
             {onSubmit ? (
-              <PrimaryButton label={submitLabel} disabled={submitDisabled} onPress={onSubmit} />
+              <PrimaryButton label={submitLabel} disabled={submitDisabled || authLoading} onPress={onSubmit} />
             ) : null}
-            {onTrySample ? (
+            {onTrySample && devVisible ? (
               <QuietButton label="Preview sample" onPress={onTrySample} />
             ) : null}
           </View>
@@ -143,7 +148,7 @@ export function AISheet({
         </>
       ) : null}
 
-      {status === "consent" ? (
+      {effectiveStatus === "consent" ? (
         <View style={cardStyle}>
           <T size={20} display style={{ color: burnt }}>
             Before your first request
@@ -167,26 +172,26 @@ export function AISheet({
           <T size={13} tone="muted">
             Prompts are not stored or logged. You can keep using the app without AI anytime.
           </T>
-          <PrimaryButton label="Allow and send" onPress={() => onApproveConsent?.()} />
+          <PrimaryButton label="Allow and send" disabled={authLoading} onPress={() => onApproveConsent?.()} />
           <QuietButton label="Cancel" onPress={() => (onCancelConsent ? onCancelConsent() : onDiscard())} />
         </View>
       ) : null}
 
-      {status === "signedOut" ? (
+      {effectiveStatus === "signedOut" ? (
         <View style={cardStyle}>
+          <SymbolView {...symbolProps("lock")} size={22} tintColor={c.primary} />
           <T size={20} display style={{ color: burnt }}>
-            Sign in for live suggestions
+            Sign in to use this feature
           </T>
           <T size={15} tone="muted">
-            {errorMessage || "Signing in is optional. The app works fully offline without AI."}
+            {errorMessage || "Go to Profile → Account or sign in below to use AI features. Everything else works without an account."}
           </T>
           <PrimaryButton label="Sign in" onPress={() => router.push("/sign-in")} />
-          {onTrySample ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
-          <QuietButton label="Not now" onPress={onDiscard} />
+          <QuietButton label="Back" onPress={onDiscard} />
         </View>
       ) : null}
 
-      {status === "loading" ? (
+      {effectiveStatus === "loading" ? (
         <View style={[cardStyle, { alignItems: "center", paddingVertical: 32 }]}>
           <ActivityIndicator size="small" color={c.primary} />
           <T size={16} weight="600">
@@ -198,7 +203,7 @@ export function AISheet({
         </View>
       ) : null}
 
-      {status === "result" ? (
+      {effectiveStatus === "result" ? (
         <>
           <View style={cardStyle}>
             {isSample ? (
@@ -222,7 +227,7 @@ export function AISheet({
         </>
       ) : null}
 
-      {status === "offline" ? (
+      {effectiveStatus === "offline" ? (
         <View style={cardStyle}>
           <SymbolView {...symbolProps("wifi.slash")} size={24} tintColor={c.mutedForeground} />
           <T size={20} display style={{ color: burnt }}>
@@ -232,12 +237,12 @@ export function AISheet({
             {errorMessage || "No connection right now. Your goals, steps and tools still work offline."}
           </T>
           {onRetry ? <PrimaryButton label="Retry" onPress={onRetry} /> : null}
-          {onTrySample ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
+          {onTrySample && devVisible ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
           <QuietButton label="Back" onPress={onDiscard} />
         </View>
       ) : null}
 
-      {status === "limit" ? (
+      {effectiveStatus === "limit" ? (
         <View style={cardStyle}>
           <T size={20} display style={{ color: burnt }}>
             Daily limit reached
@@ -245,12 +250,12 @@ export function AISheet({
           <T size={15} tone="muted">
             {errorMessage || "You have used today's 10 suggestions. You can try again tomorrow or continue manually."}
           </T>
-          {onTrySample ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
+          {onTrySample && devVisible ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
           <QuietButton label="Back" onPress={onDiscard} />
         </View>
       ) : null}
 
-      {status === "error" ? (
+      {effectiveStatus === "error" ? (
         <View style={cardStyle}>
           <T size={20} display style={{ color: burnt }}>
             Could not get a suggestion
@@ -259,12 +264,12 @@ export function AISheet({
             {errorMessage || "Something went wrong. Tap Retry to try again."}
           </T>
           {onRetry ? <PrimaryButton label="Retry" onPress={onRetry} /> : null}
-          {onTrySample ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
+          {onTrySample && devVisible ? <QuietButton label="Preview sample" onPress={onTrySample} /> : null}
           <QuietButton label="Discard" onPress={onDiscard} />
         </View>
       ) : null}
 
-      {status === "safety" ? (
+      {effectiveStatus === "safety" ? (
         <View style={cardStyle}>
           <T size={20} display style={{ color: c.destructive }}>
             Please get real support
@@ -283,7 +288,7 @@ export function AISheet({
         </T>
       ) : null}
 
-      {devVisible && onPreviewStatus ? (
+      {devVisible && !signedOutBlocked && onPreviewStatus ? (
         <View style={{ gap: 8, marginTop: 4 }}>
           <Pressable
             accessibilityRole="button"
@@ -303,7 +308,7 @@ export function AISheet({
           {showDevStrip ? (
             <View className="flex-row flex-wrap" style={{ gap: 6 }}>
               {PREVIEW_STATES.map((s) => {
-                const active = status === s.id;
+                const active = effectiveStatus === s.id;
                 return (
                   <Pressable
                     key={s.id}
