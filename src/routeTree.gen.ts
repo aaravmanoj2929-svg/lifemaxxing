@@ -10,33 +10,206 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AddRouteImport } from './routes/add'
+import { Route as AppearanceRouteImport } from './routes/appearance'
+import { Route as ArrangeRouteImport } from './routes/arrange'
+import { Route as EvidenceRouteImport } from './routes/evidence'
+import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as GoalsRouteImport } from './routes/goals'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as PlanRouteImport } from './routes/plan'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ProgressRouteImport } from './routes/progress'
+import { Route as ReviewRouteImport } from './routes/review'
+import { Route as ActivityIdRouteImport } from './routes/activity.$id'
+import { Route as DomainIdRouteImport } from './routes/domain.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AddRoute = AddRouteImport.update({
+  id: '/add',
+  path: '/add',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppearanceRoute = AppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArrangeRoute = ArrangeRouteImport.update({
+  id: '/arrange',
+  path: '/arrange',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EvidenceRoute = EvidenceRouteImport.update({
+  id: '/evidence',
+  path: '/evidence',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExploreRoute = ExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsRoute = GoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlanRoute = PlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProgressRoute = ProgressRouteImport.update({
+  id: '/progress',
+  path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReviewRoute = ReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActivityIdRoute = ActivityIdRouteImport.update({
+  id: '/activity/$id',
+  path: '/activity/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DomainIdRoute = DomainIdRouteImport.update({
+  id: '/domain/$id',
+  path: '/domain/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/add': typeof AddRoute
+  '/appearance': typeof AppearanceRoute
+  '/arrange': typeof ArrangeRoute
+  '/evidence': typeof EvidenceRoute
+  '/explore': typeof ExploreRoute
+  '/goals': typeof GoalsRoute
+  '/onboarding': typeof OnboardingRoute
+  '/plan': typeof PlanRoute
+  '/profile': typeof ProfileRoute
+  '/progress': typeof ProgressRoute
+  '/review': typeof ReviewRoute
+  '/activity/$id': typeof ActivityIdRoute
+  '/domain/$id': typeof DomainIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/add': typeof AddRoute
+  '/appearance': typeof AppearanceRoute
+  '/arrange': typeof ArrangeRoute
+  '/evidence': typeof EvidenceRoute
+  '/explore': typeof ExploreRoute
+  '/goals': typeof GoalsRoute
+  '/onboarding': typeof OnboardingRoute
+  '/plan': typeof PlanRoute
+  '/profile': typeof ProfileRoute
+  '/progress': typeof ProgressRoute
+  '/review': typeof ReviewRoute
+  '/activity/$id': typeof ActivityIdRoute
+  '/domain/$id': typeof DomainIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/add': typeof AddRoute
+  '/appearance': typeof AppearanceRoute
+  '/arrange': typeof ArrangeRoute
+  '/evidence': typeof EvidenceRoute
+  '/explore': typeof ExploreRoute
+  '/goals': typeof GoalsRoute
+  '/onboarding': typeof OnboardingRoute
+  '/plan': typeof PlanRoute
+  '/profile': typeof ProfileRoute
+  '/progress': typeof ProgressRoute
+  '/review': typeof ReviewRoute
+  '/activity/$id': typeof ActivityIdRoute
+  '/domain/$id': typeof DomainIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/add'
+    | '/appearance'
+    | '/arrange'
+    | '/evidence'
+    | '/explore'
+    | '/goals'
+    | '/onboarding'
+    | '/plan'
+    | '/profile'
+    | '/progress'
+    | '/review'
+    | '/activity/$id'
+    | '/domain/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/add'
+    | '/appearance'
+    | '/arrange'
+    | '/evidence'
+    | '/explore'
+    | '/goals'
+    | '/onboarding'
+    | '/plan'
+    | '/profile'
+    | '/progress'
+    | '/review'
+    | '/activity/$id'
+    | '/domain/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/add'
+    | '/appearance'
+    | '/arrange'
+    | '/evidence'
+    | '/explore'
+    | '/goals'
+    | '/onboarding'
+    | '/plan'
+    | '/profile'
+    | '/progress'
+    | '/review'
+    | '/activity/$id'
+    | '/domain/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AddRoute: typeof AddRoute
+  AppearanceRoute: typeof AppearanceRoute
+  ArrangeRoute: typeof ArrangeRoute
+  EvidenceRoute: typeof EvidenceRoute
+  ExploreRoute: typeof ExploreRoute
+  GoalsRoute: typeof GoalsRoute
+  OnboardingRoute: typeof OnboardingRoute
+  PlanRoute: typeof PlanRoute
+  ProfileRoute: typeof ProfileRoute
+  ProgressRoute: typeof ProgressRoute
+  ReviewRoute: typeof ReviewRoute
+  ActivityIdRoute: typeof ActivityIdRoute
+  DomainIdRoute: typeof DomainIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +221,115 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/add': {
+      id: '/add'
+      path: '/add'
+      fullPath: '/add'
+      preLoaderRoute: typeof AddRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/appearance': {
+      id: '/appearance'
+      path: '/appearance'
+      fullPath: '/appearance'
+      preLoaderRoute: typeof AppearanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/arrange': {
+      id: '/arrange'
+      path: '/arrange'
+      fullPath: '/arrange'
+      preLoaderRoute: typeof ArrangeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/evidence': {
+      id: '/evidence'
+      path: '/evidence'
+      fullPath: '/evidence'
+      preLoaderRoute: typeof EvidenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/explore': {
+      id: '/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals': {
+      id: '/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof GoalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/plan': {
+      id: '/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof PlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/progress': {
+      id: '/progress'
+      path: '/progress'
+      fullPath: '/progress'
+      preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/review': {
+      id: '/review'
+      path: '/review'
+      fullPath: '/review'
+      preLoaderRoute: typeof ReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/activity/$id': {
+      id: '/activity/$id'
+      path: '/activity/$id'
+      fullPath: '/activity/$id'
+      preLoaderRoute: typeof ActivityIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/domain/$id': {
+      id: '/domain/$id'
+      path: '/domain/$id'
+      fullPath: '/domain/$id'
+      preLoaderRoute: typeof DomainIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AddRoute: AddRoute,
+  AppearanceRoute: AppearanceRoute,
+  ArrangeRoute: ArrangeRoute,
+  EvidenceRoute: EvidenceRoute,
+  ExploreRoute: ExploreRoute,
+  GoalsRoute: GoalsRoute,
+  OnboardingRoute: OnboardingRoute,
+  PlanRoute: PlanRoute,
+  ProfileRoute: ProfileRoute,
+  ProgressRoute: ProgressRoute,
+  ReviewRoute: ReviewRoute,
+  ActivityIdRoute: ActivityIdRoute,
+  DomainIdRoute: DomainIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

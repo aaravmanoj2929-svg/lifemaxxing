@@ -39,7 +39,8 @@ const dailyCounts = new Map<string, { day: string; count: number }>();
 function corsHeaders(req: Request): Record<string, string> {
   const allowed = Deno.env.get("ALLOWED_ORIGIN");
   const origin = req.headers.get("Origin");
-  const matchedOrigin = allowed && origin === allowed ? origin : allowed ?? "";
+  // No cookies are used (Bearer token only), so "*" is safe when no exact origin is configured.
+  const matchedOrigin = allowed && origin === allowed ? origin : allowed ?? "*";
   return {
     ...(matchedOrigin ? { "Access-Control-Allow-Origin": matchedOrigin, Vary: "Origin" } : {}),
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -306,7 +307,9 @@ Deno.serve(async (req: Request) => {
     body.feature === "photo-to-plan"
       ? Deno.env.get("AI_IMAGE_MODEL") ?? Deno.env.get("AI_MODEL")
       : Deno.env.get("AI_MODEL");
-  const endpoint = Deno.env.get("AI_BASE_URL") ?? "https://ai.gateway.lovable.dev/v1/chat/completions";
+  // AI_BASE_URL may be a base URL (…/v1) or the full chat completions URL.
+  const baseUrl = (Deno.env.get("AI_BASE_URL") ?? "https://ai.gateway.lovable.dev/v1").trim().replace(/\/+$/, "");
+  const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
 
   if (!apiKey || !model) {
     return json({ error: "ai_disabled" }, 503, headers);
