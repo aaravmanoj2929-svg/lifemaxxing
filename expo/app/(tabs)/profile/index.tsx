@@ -48,7 +48,7 @@ export default function ProfileTab() {
         <T size={28} display>{p.prefs.name || "You"}</T>
         <T tone="muted">
           {d.gameFeatures ? `Level ${d.level.level} · ` : ""}
-          {layoutLabel(p.prefs.archetype)} layout
+          {layoutLabel[p.prefs.archetype]} layout
           {p.sample ? " · example" : ""}
         </T>
       </View>
@@ -68,7 +68,7 @@ export default function ProfileTab() {
           onPress={() => router.push("/sign-in")}
         />
         <Row icon="paintpalette" title="Appearance" value={themes[p.prefs.theme].name} onPress={() => router.push("/appearance")} />
-        <Row icon="list.bullet" title="Today layout" value={layoutLabel(p.prefs.archetype)} onPress={() => router.push("/arrange")} />
+        <Row icon="list.bullet" title="Today layout" value={layoutLabel[p.prefs.archetype]} onPress={() => router.push("/arrange")} />
         <Row icon="play.circle" title="How it works" detail="Interactive tour" onPress={() => router.push("/tour")} />
         <Row icon="info.circle" title="Sources and privacy" onPress={() => router.push("/evidence")} />
       </Group>
@@ -97,7 +97,7 @@ export default function ProfileTab() {
                 return (
                   <Row
                     key={id}
-                    title={id === "me" ? `${x.prefs.name || "My profile"}` : `${x.prefs.name}, ${layoutLabel(x.prefs.archetype)}`}
+                    title={id === "me" ? `${x.prefs.name || "My profile"}` : `${x.prefs.name}, ${layoutLabel[x.prefs.archetype]}`}
                     detail={id === "me" ? "Yours" : `Example · ${themes[x.prefs.theme].name} theme`}
                     selected={state.activeId === id}
                     onPress={() => switchProfile(id)}

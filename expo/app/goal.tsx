@@ -18,7 +18,8 @@ import {
 import { domains as allDomains } from "@/lib/domains";
 import { addDays, dayKey, keyToDate } from "@/lib/engine";
 import { deleteGoal, domainOf, newId, prioritiseGoal, saveGoal, useProfile, useToday } from "@/lib/store";
-import type { ChapterLength, Goal } from "@/lib/types";
+import { isAIFeaturesVisible } from "@/lib/ai/types";
+import type { Goal } from "@/lib/types";
 
 export default function GoalSheet() {
   const params = useLocalSearchParams<{ id?: string; domain?: string; title?: string }>();
@@ -91,10 +92,10 @@ export default function GoalSheet() {
             stepInChapter={chapterState.stepInChapter}
             chapterLength={chapterState.chapterLength}
           />
-          <SegmentedControl<ChapterLength>
-            options={CHAPTER_LENGTHS.map((n) => ({ label: `${n} steps`, value: n }))}
-            value={chapterLength}
-            onChange={(value) => set({ chapterLength: value })}
+          <SegmentedControl
+            options={CHAPTER_LENGTHS.map((n) => ({ label: `${n} steps`, value: String(n) }))}
+            value={String(chapterLength)}
+            onChange={(value) => set({ chapterLength: normalizeChapterLength(Number(value)) })}
           />
         </View>
         <Field label="What will done look like?" value={g.outcome} onChangeText={(t) => set({ outcome: t })} placeholder="A clear outcome you could tick off" multiline />
@@ -126,6 +127,18 @@ export default function GoalSheet() {
           </View>
         </Group>
         <PrimaryButton label={existing ? "Save changes" : "Add goal"} disabled={!g.title.trim()} onPress={save} />
+        {isAIFeaturesVisible() ? (
+          <QuietButton
+            label="Break into steps"
+            icon="sparkles"
+            onPress={() =>
+              router.push({
+                pathname: "/ai/goal-to-chapter",
+                params: { goal: g.title, domain: g.domain || choices[0] },
+              })
+            }
+          />
+        ) : null}
       </View>
       {existing ? (
         <Block>

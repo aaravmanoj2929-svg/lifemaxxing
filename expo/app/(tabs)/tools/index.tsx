@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Group, PrimaryButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { isAIFeaturesVisible } from "@/lib/ai/types";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useRunsState } from "@/lib/runs-store";
@@ -94,7 +95,26 @@ export default function ToolsHome() {
           <T size={15} tone="muted" style={{ marginBottom: 8, marginLeft: 16 }}>
             All tools
           </T>
-          <Group>{otherTools.map(renderRow)}</Group>
+          <Group>
+            {otherTools.map(renderRow)}
+            {isAIFeaturesVisible() ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Practice room. Rehearse a speech or interview in up to 5 turns."
+                onPress={() => router.push("/ai/practice-room")}
+                className="min-h-[56px] flex-row items-center gap-item px-inset py-item active:bg-secondary"
+              >
+                <SymbolView {...symbolProps("bubble.left.and.bubble.right", { android: "forum" as never })} size={22} tintColor={c.primary} />
+                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                  <T weight="600">Practice room</T>
+                  <T size={13} tone="muted" numberOfLines={1}>
+                    Speech or interview · 5 turns
+                  </T>
+                </View>
+                <SymbolView {...symbolProps("chevron.right")} size={14} tintColor={c.mutedForeground} />
+              </Pressable>
+            ) : null}
+          </Group>
         </View>
       ) : null}
     </ScrollView>

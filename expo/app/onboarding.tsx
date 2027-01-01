@@ -10,6 +10,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   TextInput,
   View,
 } from "react-native";
@@ -75,7 +76,7 @@ export default function Onboarding() {
   const [authBusy, setAuthBusy] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [planReady, setPlanReady] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     beginOnboarding();

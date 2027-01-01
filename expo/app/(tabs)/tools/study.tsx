@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, TextInput, View } from "react-native";
@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { isAIFeaturesVisible } from "@/lib/ai/types";
 import { dayKey } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
@@ -211,6 +212,31 @@ export default function StudyRoom() {
               ? `${suggestion.exam.subject} · ${suggestion.daysLeft === 0 ? "Today" : `${suggestion.daysLeft} days left`} · Next "${confidenceLabel(suggestion.topic.confidence)}" topic`
               : "Add an exam with its date and topics below to get a realistic next topic."}
           </T>
+          {isAIFeaturesVisible() ? (
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+              <QuietButton
+                label="Teach it back"
+                icon="sparkles"
+                onPress={() =>
+                  router.push({
+                    pathname: "/ai/teach-back",
+                    params: suggestion
+                      ? {
+                          examId: suggestion.exam.id,
+                          topicId: suggestion.topic.id,
+                          topic: suggestion.topic.title,
+                        }
+                      : {},
+                  })
+                }
+              />
+              <QuietButton
+                label="Photo to plan"
+                icon="camera"
+                onPress={() => router.push("/ai/photo-to-plan")}
+              />
+            </View>
+          ) : null}
         </View>
 
         {/* Background-accurate 25/5 focus timer */}

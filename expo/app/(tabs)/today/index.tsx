@@ -14,6 +14,7 @@ import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { Week } from "@/components/Week";
+import { isAIFeaturesVisible } from "@/lib/ai/types";
 import { formatChapterLabel, goalDeadlineText } from "@/lib/chapters";
 import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
@@ -740,6 +741,20 @@ export default function Today() {
                   icon="slider.horizontal.3"
                   onPress={() => router.push("/plan")}
                 />
+                {isAIFeaturesVisible() ? (
+                  <>
+                    <QuietButton
+                      label="Unstick today"
+                      icon="sparkles"
+                      onPress={() => router.push("/ai/unstick")}
+                    />
+                    <QuietButton
+                      label="Brain dump"
+                      icon="list.bullet"
+                      onPress={() => router.push("/ai/brain-dump")}
+                    />
+                  </>
+                ) : null}
               </View>
             </View>
 

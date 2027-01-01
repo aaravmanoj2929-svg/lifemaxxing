@@ -151,6 +151,12 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in" options={{ ...pushed, title: "Account" }} />
                     <Stack.Screen name="goal" options={{ ...sheet, title: "Goal" }} />
                     <Stack.Screen name="add" options={{ ...sheet, title: "Add your own" }} />
+                    <Stack.Screen name="ai/goal-to-chapter" options={{ ...sheet, title: "Goal to chapter" }} />
+                    <Stack.Screen name="ai/unstick" options={{ ...sheet, title: "Unstick / Replan" }} />
+                    <Stack.Screen name="ai/brain-dump" options={{ ...sheet, title: "Brain dump" }} />
+                    <Stack.Screen name="ai/teach-back" options={{ ...sheet, title: "Teach it back" }} />
+                    <Stack.Screen name="ai/practice-room" options={{ ...sheet, title: "Practice room" }} />
+                    <Stack.Screen name="ai/photo-to-plan" options={{ ...sheet, title: "Photo to plan" }} />
                   </Stack>
                 </ExpandHost>
                 <ToastHost />
