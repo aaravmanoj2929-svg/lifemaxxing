@@ -1,11 +1,12 @@
 import { router } from "expo-router";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { SymbolView } from "expo-symbols";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ChapterMapSvg } from "@/components/ChapterMapSvg";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { HeaderActions, LiveTime, Meter } from "@/components/native";
 import { DomainArt, PrimaryButton, QuietButton, SectionTitle } from "@/components/parts";
@@ -13,6 +14,7 @@ import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { Week } from "@/components/Week";
+import { formatChapterLabel, goalDeadlineText } from "@/lib/chapters";
 import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
@@ -20,10 +22,13 @@ import { useEntrance } from "@/lib/motion";
 import { useRunsState } from "@/lib/runs-store";
 import {
   addToPlan,
+  dismissFreshStart,
   dismissReturn,
+  dismissWeeklySideQuest,
   domainOf,
   replaceInPlan,
   restoreInPlan,
+  restoreWeeklySideQuest,
   setLighter,
   startLightReturn,
   startSession,
@@ -31,10 +36,18 @@ import {
 } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
-import { archetypes } from "@/lib/themes";
 import { getLatestToolRecord, toolForArea } from "@/lib/tools";
 import type { ModuleId } from "@/lib/types";
 import { dailyMessage, greeting, minutesText } from "@/lib/words";
+
+const TWO_MINUTES_SEC = 120;
+
+function formatClock(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
 
 export default function Today() {
   const d = useDay();
@@ -50,16 +63,51 @@ export default function Today() {
   const { runs } = useRunsState();
   const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
-  // iOS insets the scroll view under its see-through bar by itself; elsewhere the screen clears the bar.
+  const [justFinishedTitle, setJustFinishedTitle] = useState<string | null>(null);
+  const [twoMinTargetId, setTwoMinTargetId] = useState<string | null>(null);
+  const [twoMinEndsAt, setTwoMinEndsAt] = useState<number | null>(null);
+  const [twoMinLeft, setTwoMinLeft] = useState(TWO_MINUTES_SEC);
+
   const header = useHeaderHeight();
   const top = Platform.OS === "ios" ? 8 : header + 8;
   const minimal = prefs.density === "minimal";
   const data = prefs.density === "data";
 
+  useEffect(() => {
+    if (!twoMinEndsAt) return;
+    const id = setInterval(() => {
+      const left = Math.max(0, Math.ceil((twoMinEndsAt - Date.now()) / 1000));
+      setTwoMinLeft(left);
+      if (left <= 0) clearInterval(id);
+    }, 500);
+    return () => clearInterval(id);
+  }, [twoMinEndsAt]);
+
+  const startTwoMinutes = (activityId: string) => {
+    setTwoMinTargetId(activityId);
+    setTwoMinEndsAt(Date.now() + TWO_MINUTES_SEC * 1000);
+    setTwoMinLeft(TWO_MINUTES_SEC);
+    startSession(activityId);
+  };
+
+  const stopTwoMinutes = () => {
+    setTwoMinTargetId(null);
+    setTwoMinEndsAt(null);
+    setTwoMinLeft(TWO_MINUTES_SEC);
+  };
+
   const toggle = (id: string) => {
-    const existing = d.doneToday.find((c) => c.activityId === id);
-    if (existing) undoCompletion(existing.id);
-    else complete(id);
+    const existing = d.doneToday.find((x) => x.activityId === id);
+    if (existing) {
+      undoCompletion(existing.id);
+      setJustFinishedTitle(null);
+      return;
+    }
+    const res = complete(id);
+    if (res) {
+      setJustFinishedTitle(res.completion.title);
+      if (twoMinTargetId === id) stopTwoMinutes();
+    }
   };
 
   const swapTask = (oldId: string) => {
@@ -77,17 +125,18 @@ export default function Today() {
 
   const planned = planMinutes(plan.map((a) => a.id), d.all);
   const doneCount = plan.filter((a) => done.has(a.id)).length;
-  const doneMinutes = d.doneToday.reduce((s, c) => s + c.minutes, 0);
-  const earnedToday = d.doneToday.reduce((s, c) => s + c.xp, 0);
+  const doneMinutes = d.doneToday.reduce((s, x) => s + x.minutes, 0);
+  const earnedToday = d.doneToday.reduce((s, x) => s + x.xp, 0);
   const allDone = plan.length > 0 && plan.every((a) => done.has(a.id));
   const session = p.session ? d.byId.get(p.session.activityId) : undefined;
-  const activeGoal = p.goals.find((g) => g.status === "active");
+  const activeGoal = d.activeGoal;
+  const deadlineLabel = goalDeadlineText(activeGoal?.deadline, today);
+  const freshStartOffer = d.freshStartOffer;
   const rawReturnOffer = getReturnOffer(p.completions, today, prefs.restDays, p.returnDismissedOn);
-  const returnOffer = rawReturnOffer && rawReturnOffer.missedDays >= 3 ? rawReturnOffer : null;
-  const shortReturnTask = returnOffer
+  const returnOffer = !freshStartOffer && rawReturnOffer && rawReturnOffer.missedDays >= 3 ? rawReturnOffer : null;
+  const shortReturnTask = (freshStartOffer || returnOffer)
     ? [...d.ranked].sort((a, b) => a.activity.minutes - b.activity.minutes)[0]?.activity
     : undefined;
-  const primaryDomain = prefs.primary ? domainOf(p, prefs.primary) : undefined;
   const shortcutTool = toolForArea(prefs.primary || "growth");
   const shortcutRecord = getLatestToolRecord(shortcutTool.id, p, runs);
   const hour = new Date().getHours();
@@ -96,16 +145,19 @@ export default function Today() {
     ? p.completions.filter((x) => x.domain === activeGoal.domain && weekSet.has(x.date)).length
     : 0;
 
-  const chapterCard = () => {
-    const chapterTitle = activeGoal?.title ?? primaryDomain?.name ?? "Start small today";
-    const nextAction = d.next;
-    const tomorrow = d.ranked.find((r) => !done.has(r.activity.id));
+  const twoMinActivity = twoMinTargetId ? d.byId.get(twoMinTargetId) : undefined;
+  const nextStep = d.next;
+  const restOfList = plan.filter((a) => a.id !== nextStep?.id);
+  const isEmptyNewUser = !prefs.domains.length && !plan.length && !activeGoal;
+
+  const heroCard = () => {
+    const goalTitle = activeGoal?.title ?? "Start small today";
     const progressMax = Math.max(1, plan.length);
     const progressLabel = allDone
       ? `All ${plan.length} done today`
       : plan.length
-        ? `${doneCount} of ${plan.length} done today`
-        : "No plan yet";
+        ? `${doneCount} of ${plan.length} steps done`
+        : "No steps yet";
 
     return (
       <Animated.View
@@ -115,34 +167,53 @@ export default function Today() {
       >
         <View style={{ gap: 4 }}>
           <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
-            <View className="flex-row items-center" style={{ gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
-              <T size={13} weight="700" style={{ letterSpacing: 1.5, color: burnt }}>
-                YOUR NEXT CHAPTER
+            <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+              {activeGoal ? "GOAL" : "TODAY"}
+            </T>
+            {deadlineLabel ? (
+              <T size={13} weight="600" tone="primary" tabular>
+                {deadlineLabel}
               </T>
-            </View>
+            ) : null}
           </View>
           <T size={28} display accessibilityRole="header" style={{ color: burnt }}>
-            {chapterTitle}
+            {goalTitle}
           </T>
-          {minimal ? null : (
-            <T size={15} tone="muted">
-              {activeGoal
-                ? `${goalSessionsThisWeek} of ${activeGoal.perWeek} this week toward this goal.${activeGoal.nextAction ? ` Next: ${activeGoal.nextAction}` : ""}`
-                : dailyMessage(today)}
+          {activeGoal && d.chapterState ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${formatChapterLabel(d.chapterState)}. Tap to view or edit goal.`}
+              onPress={() => router.push({ pathname: "/goal", params: { id: activeGoal.id } })}
+              style={{ gap: 6, marginTop: 2 }}
+              className="active:opacity-80"
+            >
+              <T size={14} weight="600" tabular style={{ color: burnt }}>
+                {formatChapterLabel(d.chapterState)}
+              </T>
+              {d.gameFeatures ? (
+                <ChapterMapSvg
+                  chapterNumber={d.chapterState.chapterNumber}
+                  stepInChapter={d.chapterState.stepInChapter}
+                  chapterLength={d.chapterState.chapterLength}
+                  compact
+                />
+              ) : null}
+            </Pressable>
+          ) : null}
+          {!minimal && activeGoal ? (
+            <T size={14} tone="muted">
+              {goalSessionsThisWeek} of {activeGoal.perWeek} this week
             </T>
-          )}
-          {!activeGoal ? (
-            <View style={{ marginTop: 6 }}>
-              <QuietButton label="Write a goal" icon="plus" onPress={() => router.push("/goal")} />
-            </View>
+          ) : !minimal && !activeGoal && !isEmptyNewUser ? (
+            <T size={14} tone="muted">{dailyMessage(today)}</T>
           ) : null}
         </View>
 
-        {!prefs.domains.length && !plan.length ? (
+        {isEmptyNewUser ? (
           <View style={{ gap: 12 }}>
-            <T tone="muted">Pick a goal and your available time to build your first day.</T>
-            <PrimaryButton label="Set up my first day" onPress={() => router.push("/onboarding")} />
+            <T tone="muted">Turn your goal into one small step you can do today.</T>
+            <PrimaryButton label="Add a goal" icon="plus" onPress={() => router.push("/goal")} />
+            <QuietButton label="Explore steps" onPress={() => router.push("/explore")} />
           </View>
         ) : prefs.paused ? (
           <View style={{ gap: 12 }}>
@@ -153,67 +224,67 @@ export default function Today() {
           <View style={{ gap: 6 }}>
             <T size={20} display>That is today.</T>
             <T size={15} tone="muted">
-              {d.doneToday.length} done, {minutesText(doneMinutes)}, +{earnedToday} XP. The rest of the day is yours.
+              {d.doneToday.length} {d.doneToday.length === 1 ? "step" : "steps"} done, {minutesText(doneMinutes)}
+              {d.gameFeatures ? `, +${earnedToday} XP` : ""}. The rest of the day is yours.
             </T>
-            {tomorrow ? (
-              <T size={14} tone="muted">Tomorrow could start with {tomorrow.activity.title}.</T>
-            ) : null}
           </View>
-        ) : nextAction ? (
+        ) : nextStep ? (
           <View style={{ gap: 12 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Next action: ${nextAction.title}, ${minutesText(nextAction.minutes)}`}
-              onPress={() => router.push({ pathname: "/activity/[id]", params: { id: nextAction.id } })}
+              accessibilityLabel={`Next step: ${nextStep.title}, ${minutesText(nextStep.minutes)}`}
+              onPress={() => router.push({ pathname: "/activity/[id]", params: { id: nextStep.id } })}
               className="flex-row items-center gap-item rounded-control bg-secondary p-item active:opacity-80"
             >
-              <DomainArt domain={domainOf(p, nextAction.domain)} rounded={12} style={{ width: 56, height: 56 }} />
+              <DomainArt domain={domainOf(p, nextStep.domain)} rounded={12} style={{ width: 52, height: 52 }} />
               <View style={{ flex: 1, gap: 2 }}>
                 <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.1 }}>
-                  ONE NEXT ACTION
+                  ONE NEXT STEP
                 </T>
-                <T weight="600">{nextAction.title}</T>
+                <T size={17} weight="600">{nextStep.title}</T>
                 <T size={13} tone="muted">
-                  {domainOf(p, nextAction.domain).short} · {minutesText(nextAction.minutes)}
+                  {domainOf(p, nextStep.domain).short} · {minutesText(nextStep.minutes)}
                 </T>
               </View>
             </Pressable>
-            {!minimal && d.reasons.get(nextAction.id) ? (
-              <T size={14} tone="muted">{d.reasons.get(nextAction.id)}</T>
-            ) : null}
-            <View className="flex-row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <View style={{ flex: 1, minWidth: 128 }}>
-                <PrimaryButton
-                  label="Do now"
-                  icon="play.fill"
-                  onPress={() => {
-                    startSession(nextAction.id);
-                    router.push({ pathname: "/activity/[id]", params: { id: nextAction.id } });
-                  }}
-                />
-              </View>
+
+            <PrimaryButton
+              label="Start"
+              icon="play.fill"
+              onPress={() => {
+                startSession(nextStep.id);
+                router.push({ pathname: "/activity/[id]", params: { id: nextStep.id } });
+              }}
+            />
+
+            <View className="flex-row" style={{ gap: 8 }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Mark ${nextAction.title} done`}
-                onPress={() => toggle(nextAction.id)}
-                className="min-h-[52px] min-w-[64px] items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
+                accessibilityLabel={`Start just 2 minutes of ${nextStep.title}`}
+                onPress={() => startTwoMinutes(nextStep.id)}
+                className="min-h-[48px] flex-1 items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
               >
-                <T size={15} weight="600">Done</T>
+                <T size={14} weight="600">Just 2 minutes</T>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Swap ${nextAction.title}`}
-                onPress={() => swapTask(nextAction.id)}
-                className="min-h-[52px] min-w-[56px] items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
+                accessibilityLabel={`Mark ${nextStep.title} done`}
+                onPress={() => toggle(nextStep.id)}
+                className="min-h-[48px] min-w-[96px] items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
               >
-                <T size={14} weight="600">Swap</T>
+                <T size={14} weight="600">Mark done</T>
               </Pressable>
             </View>
           </View>
-        ) : null}
+        ) : (
+          <View style={{ gap: 10 }}>
+            <T tone="muted">No steps planned for today yet.</T>
+            <PrimaryButton label="Explore steps" onPress={() => router.push("/explore")} />
+          </View>
+        )}
 
         {plan.length > 0 && !prefs.paused ? (
-          <View style={{ gap: 6, paddingTop: 2 }}>
+          <View style={{ paddingTop: 2 }}>
             <Meter
               label={progressLabel}
               value={doneCount}
@@ -226,37 +297,22 @@ export default function Today() {
     );
   };
 
-  const quests = (large: boolean) => {
-    if (!prefs.domains.length && !plan.length) return null;
-    if (prefs.paused) return null;
+  const restList = () => {
+    if (!restOfList.length || prefs.paused) return null;
     return (
       <View>
-        <SectionTitle>Today's list</SectionTitle>
-        <T size={15} tone="muted" style={{ marginBottom: 4 }}>
-          {d.lighter ? `Lighter day: ${minutesText(planned)} planned.` : `${minutesText(planned)} planned of your ${minutesText(prefs.dailyMinutes)}.`}
-        </T>
-        {plan.map((a, i) => {
-          const isNext = a.id === d.next?.id;
-          return (
-            <Fragment key={a.id}>
-              {i > 0 ? <View className="ml-[44px] h-hairline bg-border" /> : null}
-              <QuestRow
-                activity={a}
-                done={done.has(a.id)}
-                onToggle={() => toggle(a.id)}
-                onSwap={() => swapTask(a.id)}
-                strong={isNext}
-                picture={large && isNext}
-                note={isNext && !minimal ? d.reasons.get(a.id) : undefined}
-                trailing={data ? `${minutesText(a.minutes)}  +${Math.round(5 + a.minutes * (0.6 + 0.2 * a.effort))} XP` : undefined}
-              />
-            </Fragment>
-          );
-        })}
-        <View className="mt-inset flex-row gap-item">
-          <QuietButton label={d.lighter ? "Back to a full day" : "Make today lighter"} icon={d.lighter ? "sun.max" : "leaf"} onPress={() => setLighter(!d.lighter)} />
-          <QuietButton label="Adjust my plan" icon="slider.horizontal.3" onPress={() => router.push("/plan")} />
-        </View>
+        <SectionTitle>Rest of today</SectionTitle>
+        {restOfList.map((a, i) => (
+          <Fragment key={a.id}>
+            {i > 0 ? <View className="ml-[44px] h-hairline bg-border" /> : null}
+            <QuestRow
+              activity={a}
+              done={done.has(a.id)}
+              onToggle={() => toggle(a.id)}
+              trailing={data && d.gameFeatures ? `${minutesText(a.minutes)}  +${Math.round(5 + a.minutes * (0.6 + 0.2 * a.effort))} XP` : undefined}
+            />
+          </Fragment>
+        ))}
       </View>
     );
   };
@@ -265,14 +321,14 @@ export default function Today() {
     if (!prefs.primary) return null;
     const domain = domainOf(p, prefs.primary);
     const goal = p.goals.find((g) => g.domain === prefs.primary && g.status === "active");
-    const count = p.completions.filter((c) => c.domain === prefs.primary).length;
+    const count = p.completions.filter((x) => x.domain === prefs.primary).length;
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Main focus: ${domain.name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id: domain.id } })} className="active:opacity-80">
+      <Pressable accessibilityRole="button" accessibilityLabel={`Focus area: ${domain.name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id: domain.id } })} className="active:opacity-80">
         <DomainArt domain={domain} style={{ height: large ? 196 : 120 }} />
         <View style={{ gap: 2, marginTop: 12 }}>
-          <T size={13} tone="muted">Main focus</T>
+          <T size={13} tone="muted">Focus area</T>
           <T size={22} display>{goal?.title ?? domain.name}</T>
-          <T size={15} tone="muted">{goal ? `Next: ${goal.nextAction}` : `${skillStep(count).name}. ${domain.blurb}`}</T>
+          <T size={15} tone="muted">{goal ? `Next step: ${goal.nextAction}` : `${skillStep(count).name}. ${domain.blurb}`}</T>
         </View>
       </Pressable>
     );
@@ -280,15 +336,14 @@ export default function Today() {
 
   const special = () => {
     const kind = prefs.archetype;
-    const title = archetypes[kind].special;
     if (kind === "scholar") {
       const due = d.ranked.filter((r) => r.reason.includes("spaced practice")).slice(0, 3);
       return (
         <View>
-          <SectionTitle>{title}</SectionTitle>
+          <SectionTitle>Due for review</SectionTitle>
           {due.length ? (
             due.map((r, i) => {
-              const last = p.completions.filter((c) => c.activityId === r.activity.id).map((c) => c.date).sort().pop();
+              const last = p.completions.filter((x) => x.activityId === r.activity.id).map((x) => x.date).sort().pop();
               return (
                 <Fragment key={r.activity.id}>
                   {i > 0 ? <View className="h-hairline bg-border" /> : null}
@@ -303,18 +358,22 @@ export default function Today() {
       );
     }
     if (kind === "athlete") {
-      const days = new Set(p.completions.filter((c) => c.domain === "fitness").map((c) => c.date));
-      let row = 0;
+      const days = new Set(p.completions.filter((x) => x.domain === "fitness").map((x) => x.date));
+      let streakDays = 0;
       for (let i = 0; i < 14; i++) {
-        if (days.has(addDays(today, -i))) row++;
+        if (days.has(addDays(today, -i))) streakDays++;
         else if (i > 0) break;
       }
       const restPlanned = plan.some((a) => a.id === "sl-rest");
       return (
         <View style={{ gap: 12 }}>
-          <SectionTitle>{title}</SectionTitle>
+          <SectionTitle>Recovery</SectionTitle>
           <T>
-            {row >= 3 ? `${row} training days in a row. A rest day now helps the work settle.` : row > 0 ? `${row} training ${row === 1 ? "day" : "days"} in a row. You have room before you need a rest day.` : "No training logged yesterday. Rested legs are ready when you are."}
+            {streakDays >= 3
+              ? `${streakDays} training days in a row. A rest day now helps the work settle.`
+              : streakDays > 0
+                ? `${streakDays} training ${streakDays === 1 ? "day" : "days"} in a row. You have room before you need a rest day.`
+                : "No training logged yesterday. Rested legs are ready when you are."}
           </T>
           {restPlanned ? <T size={15} tone="muted">A rest day is on today's list.</T> : <View className="flex-row"><QuietButton label="Add a rest day to today" icon="moon.zzz" onPress={() => addToPlan("sl-rest")} /></View>}
         </View>
@@ -325,14 +384,14 @@ export default function Today() {
       const goals = p.goals.filter((g) => g.status === "active");
       return (
         <View style={{ gap: 12 }}>
-          <SectionTitle action={{ label: "All goals", onPress: () => router.push("/goals") }}>{title}</SectionTitle>
+          <SectionTitle action={{ label: "All goals", onPress: () => router.push("/goals") }}>Projects</SectionTitle>
           {goals.length ? (
             goals.map((g) => {
-              const n = p.completions.filter((c) => c.domain === g.domain && week.has(c.date)).length;
+              const n = p.completions.filter((x) => x.domain === g.domain && week.has(x.date)).length;
               return <Meter key={g.id} label={g.title} value={Math.min(n, g.perWeek)} max={g.perWeek} valueText={`${n} of ${g.perWeek} this week`} />;
             })
           ) : (
-            <T tone="muted">Give a project a name and it shows up here with its week.</T>
+            <T tone="muted">Add a goal and it shows up here with your week.</T>
           )}
         </View>
       );
@@ -341,7 +400,7 @@ export default function Today() {
       const open = milestones(p.completions, p.reviews.length, today).filter((m) => !m.earned).slice(0, 3);
       return (
         <View>
-          <SectionTitle action={{ label: "Progress", onPress: () => router.push("/progress") }}>{title}</SectionTitle>
+          <SectionTitle action={{ label: "Progress", onPress: () => router.push("/progress") }}>Milestones</SectionTitle>
           {open.map((m, i) => (
             <View key={m.id} className="min-h-[52px] flex-row items-center gap-item py-stack">
               <View className="h-[28px] w-[28px] items-center justify-center rounded-[6px] bg-secondary">
@@ -358,11 +417,11 @@ export default function Today() {
       );
     }
     if (kind === "explorer") {
-      const tried = new Set(p.completions.map((c) => c.activityId));
+      const tried = new Set(p.completions.map((x) => x.activityId));
       const fresh = d.ranked.filter((r) => !tried.has(r.activity.id) && !plan.includes(r.activity)).slice(0, 3);
       return (
         <View>
-          <SectionTitle action={{ label: "Explore", onPress: () => router.push("/explore") }}>{title}</SectionTitle>
+          <SectionTitle action={{ label: "Explore", onPress: () => router.push("/explore") }}>Discover</SectionTitle>
           {fresh.map((r, i) => (
             <Fragment key={r.activity.id}>
               {i > 0 ? <View className="h-hairline bg-border" /> : null}
@@ -373,12 +432,12 @@ export default function Today() {
       );
     }
     const week = new Set(weekKeys(today));
-    const per = prefs.domains.map((id) => ({ id, minutes: p.completions.filter((c) => c.domain === id && week.has(c.date)).reduce((s, c) => s + c.minutes, 0) }));
+    const per = prefs.domains.map((id) => ({ id, minutes: p.completions.filter((x) => x.domain === id && week.has(x.date)).reduce((s, x) => s + x.minutes, 0) }));
     const top = Math.max(30, ...per.map((x) => x.minutes));
     const quiet = per.filter((x) => x.minutes === 0);
     return (
       <View style={{ gap: 12 }}>
-        <SectionTitle>{title}</SectionTitle>
+        <SectionTitle>Balance</SectionTitle>
         {prefs.domains.length > 5 ? <T size={15} tone="muted">You have {prefs.domains.length} areas going. It is fine to let some rest for a while.</T> : null}
         {per.map((x) => (
           <Meter key={x.id} label={domainOf(p, x.id).short} value={x.minutes} max={top} valueText={minutesText(x.minutes)} />
@@ -396,7 +455,7 @@ export default function Today() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
           {prefs.domains.map((id) => {
             const domain = domainOf(p, id);
-            const count = p.completions.filter((c) => c.domain === id).length;
+            const count = p.completions.filter((x) => x.domain === id).length;
             return (
               <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${domain.name}, ${skillStep(count).name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id } })} style={{ width: 128, gap: 8 }} className="active:opacity-70">
                 <DomainArt domain={domain} rounded={16} style={{ width: 128, height: 128 }} />
@@ -416,12 +475,12 @@ export default function Today() {
     <View style={{ gap: 12 }}>
       <SectionTitle>{`Level ${d.level.level}`}</SectionTitle>
       <Meter label={`Toward level ${d.level.level + 1}`} value={d.level.into} max={d.level.span} valueText={`${d.level.into} of ${d.level.span} XP`} />
-      {prefs.streaks && d.run > 0 ? <T size={15} tone="muted">{d.run} active {d.run === 1 ? "day" : "days"} in your current run, rest days included.</T> : null}
+      {prefs.streaks && d.run > 0 ? <T size={15} tone="muted">{d.run}-day streak (rest days included).</T> : null}
     </View>
   );
 
   const render: Record<ModuleId, (large: boolean) => ReactNode> = {
-    quests,
+    quests: () => null,
     focus,
     week: (large) => (
       <View>
@@ -433,14 +492,18 @@ export default function Today() {
     domains: areas,
     level,
   };
-  const hidden = new Set<ModuleId>(prefs.lowClutter ? ["special", "domains", "level"] : []);
-  const shown = prefs.modules.filter((m) => m.shown && !hidden.has(m.id));
-  const questsModule = shown.find((m) => m.id === "quests");
-  const extraModules = shown.filter((m) => m.id !== "quests");
+  const hidden = new Set<ModuleId>(
+    prefs.lowClutter
+      ? ["special", "domains", "level"]
+      : d.gameFeatures
+        ? []
+        : ["level"],
+  );
+  const extraModules = prefs.modules.filter((m) => m.shown && m.id !== "quests" && !hidden.has(m.id));
 
   return (
     <View className="flex-1 bg-background">
-      <HeaderActions actions={[{ icon: "plus", label: "Add activity", onPress: () => router.push("/add") }]} />
+      <HeaderActions actions={[{ icon: "plus", label: "Add step", onPress: () => router.push("/add") }]} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: top, paddingBottom: clearance + insets.bottom + 32 }]}>
         {/* 1. Greeting */}
         <View className="mx-margin mb-item" style={{ gap: 2 }}>
@@ -449,12 +512,50 @@ export default function Today() {
           </T>
         </View>
 
-        {returnOffer ? (
-          <Animated.View
-            entering={enter(0)}
-            className="mx-margin mb-inset rounded-card bg-card p-inset"
-            style={{ gap: 10 }}
-          >
+        {/* Fresh start (5+ days away) or Welcome back */}
+        {freshStartOffer ? (
+          <Animated.View entering={enter(0)} className="mx-margin mb-inset rounded-card bg-card p-inset" style={{ gap: 10 }}>
+            <T size={12} weight="700" style={{ letterSpacing: 1.5, color: burnt }}>
+              FRESH START
+            </T>
+            <T size={22} display style={{ color: burnt }}>
+              Welcome back{prefs.name ? `, ${prefs.name}` : ""}.
+            </T>
+            <T size={15} tone="muted">
+              It has been {freshStartOffer.missedDays} days. Nothing is lost and there is no backlog — pick one easy step when you are ready.
+            </T>
+            {shortReturnTask ? (
+              <View className="rounded-control bg-secondary px-item py-stack">
+                <QuestRow
+                  activity={shortReturnTask}
+                  note={`Easy restart · ${minutesText(shortReturnTask.minutes)}`}
+                  onPress={() => {
+                    startLightReturn();
+                    router.push({ pathname: "/activity/[id]", params: { id: shortReturnTask.id } });
+                  }}
+                />
+              </View>
+            ) : null}
+            <View style={{ gap: 8, marginTop: 2 }}>
+              <PrimaryButton
+                label="Take a fresh start"
+                icon="leaf"
+                onPress={() => {
+                  startLightReturn();
+                  toast.show({ message: "Fresh start set. Today is lighter." });
+                }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={dismissFreshStart}
+                className="min-h-[48px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
+              >
+                <T size={15} weight="600">Keep regular plan</T>
+              </Pressable>
+            </View>
+          </Animated.View>
+        ) : returnOffer ? (
+          <Animated.View entering={enter(0)} className="mx-margin mb-inset rounded-card bg-card p-inset" style={{ gap: 10 }}>
             <T size={12} weight="700" style={{ letterSpacing: 1.5, color: burnt }}>
               WELCOME BACK
             </T>
@@ -464,18 +565,6 @@ export default function Today() {
             <T size={15} tone="muted">
               You were away for {returnOffer.missedDays} days. No backlog — just one short step today.
             </T>
-            {shortReturnTask ? (
-              <View className="rounded-control bg-secondary px-item py-stack">
-                <QuestRow
-                  activity={shortReturnTask}
-                  note={`Short restart · ${minutesText(shortReturnTask.minutes)}`}
-                  onPress={() => {
-                    startLightReturn();
-                    router.push({ pathname: "/activity/[id]", params: { id: shortReturnTask.id } });
-                  }}
-                />
-              </View>
-            ) : null}
             <View style={{ gap: 8, marginTop: 2 }}>
               <PrimaryButton
                 label="Start light today"
@@ -496,10 +585,98 @@ export default function Today() {
           </Animated.View>
         ) : null}
 
-        {/* 2. Your next chapter */}
-        {chapterCard()}
+        {/* Active "Just 2 minutes" countdown card */}
+        {twoMinActivity && twoMinEndsAt ? (
+          <Animated.View entering={enter(0)} className="mx-margin mb-inset rounded-card bg-card p-inset" style={{ gap: 10 }}>
+            <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+              {twoMinLeft > 0 ? "JUST 2 MINUTES" : "2 MINUTES DONE"}
+            </T>
+            <View className="flex-row items-baseline justify-between" style={{ gap: 8 }}>
+              <T size={20} display style={{ flex: 1, color: burnt }}>
+                {twoMinActivity.title}
+              </T>
+              <T size={28} display tabular style={{ color: burnt }}>
+                {formatClock(twoMinLeft)}
+              </T>
+            </View>
+            <T size={14} tone="muted">
+              {twoMinLeft > 0
+                ? "You can stop when the timer ends or keep going."
+                : "Nice start. Mark it done, keep going, or take a break."}
+            </T>
+            <View className="flex-row" style={{ gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <PrimaryButton
+                  label="Mark done"
+                  icon="checkmark"
+                  onPress={() => toggle(twoMinActivity.id)}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={stopTwoMinutes}
+                className="min-h-[52px] justify-center rounded-control bg-secondary px-inset active:opacity-70"
+              >
+                <T size={14} weight="600">Stop</T>
+              </Pressable>
+            </View>
+          </Animated.View>
+        ) : null}
 
-        {session ? (
+        {/* "What's next?" prompt shown right after finishing a step */}
+        {justFinishedTitle ? (
+          <Animated.View entering={enter(0)} className="mx-margin mb-inset rounded-card bg-card p-inset" style={{ gap: 8 }}>
+            <View className="flex-row items-center justify-between" style={{ gap: 8 }}>
+              <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+                WHAT&apos;S NEXT?
+              </T>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss"
+                onPress={() => setJustFinishedTitle(null)}
+                hitSlop={8}
+              >
+                <SymbolView {...symbolProps("xmark")} size={14} tintColor={c.mutedForeground} />
+              </Pressable>
+            </View>
+            <T size={15} tone="muted">
+              Finished {justFinishedTitle}.
+            </T>
+            {nextStep ? (
+              <>
+                <T size={18} weight="600">{nextStep.title} · {minutesText(nextStep.minutes)}</T>
+                <View className="flex-row" style={{ gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <PrimaryButton
+                      label="Start next step"
+                      icon="play.fill"
+                      onPress={() => {
+                        setJustFinishedTitle(null);
+                        startSession(nextStep.id);
+                        router.push({ pathname: "/activity/[id]", params: { id: nextStep.id } });
+                      }}
+                    />
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setJustFinishedTitle(null)}
+                    className="min-h-[52px] justify-center rounded-control bg-secondary px-inset active:opacity-70"
+                  >
+                    <T size={14} weight="600">Rest</T>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <T size={16} weight="600">You finished every step planned for today.</T>
+            )}
+          </Animated.View>
+        ) : null}
+
+        {/* 2. Goal + One next step with large Start button */}
+        {heroCard()}
+
+        {/* Active in-progress session banner */}
+        {session && !twoMinActivity ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Resume ${session.title}`}
@@ -514,18 +691,14 @@ export default function Today() {
           </Pressable>
         ) : null}
 
-        {/* 3. Today's tasks */}
-        {questsModule ? (() => {
-          const body = render.quests(questsModule.large);
-          if (!body) return null;
-          return (
-            <Animated.View entering={enter(1)} className="mt-group px-margin">
-              {body}
-            </Animated.View>
-          );
-        })() : null}
+        {/* 3. Rest of today's list */}
+        {restOfList.length > 0 && !prefs.paused ? (
+          <Animated.View entering={enter(1)} className="mt-group px-margin">
+            {restList()}
+          </Animated.View>
+        ) : null}
 
-        {/* 4. Collapsed More section holding secondary modules and tool shortcut */}
+        {/* 4. Collapsed More section holding Swap, lighter day, plan settings, side quest & tool shortcut */}
         <View className="mx-margin mt-group">
           <Pressable
             accessibilityRole="button"
@@ -544,6 +717,105 @@ export default function Today() {
 
         {moreOpen ? (
           <>
+            {/* Swap, lighter day, and plan settings */}
+            <View className="mx-margin mt-inset rounded-card bg-card p-inset" style={{ gap: 10 }}>
+              <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+                ADJUST TODAY
+              </T>
+              <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                {nextStep ? (
+                  <QuietButton
+                    label="Swap next step"
+                    icon="arrow.triangle.2.circlepath"
+                    onPress={() => swapTask(nextStep.id)}
+                  />
+                ) : null}
+                <QuietButton
+                  label={d.lighter ? "Back to a full day" : "Make today lighter"}
+                  icon={d.lighter ? "sun.max" : "leaf"}
+                  onPress={() => setLighter(!d.lighter)}
+                />
+                <QuietButton
+                  label="Plan settings"
+                  icon="slider.horizontal.3"
+                  onPress={() => router.push("/plan")}
+                />
+              </View>
+            </View>
+
+            {d.gameFeatures && d.dailyThree.length > 0 && !prefs.paused ? (
+              <Animated.View entering={enter(0)} className="mx-margin mt-group" style={{ gap: 8 }}>
+                <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+                  DAILY THREE
+                </T>
+                <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                  {d.dailyThree.map((item) => (
+                    <Pressable
+                      key={item.slot}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.label}: ${item.activity.title}, ${minutesText(item.activity.minutes)}${item.done ? ", done" : ""}`}
+                      onPress={() => toggle(item.activity.id)}
+                      onLongPress={() => router.push({ pathname: "/activity/[id]", params: { id: item.activity.id } })}
+                      style={{ flex: 1, minWidth: 96, gap: 3, opacity: item.done ? 0.65 : 1 }}
+                      className="rounded-card bg-card px-item py-item active:opacity-75"
+                    >
+                      <T size={12} weight="700" tone={item.done ? "primary" : "muted"}>
+                        {item.label.toUpperCase()}{item.done ? " · DONE" : ""}
+                      </T>
+                      <T size={14} weight="600" numberOfLines={2}>
+                        {item.activity.title}
+                      </T>
+                      <T size={12} tone="muted" tabular>
+                        {minutesText(item.activity.minutes)}
+                      </T>
+                    </Pressable>
+                  ))}
+                </View>
+              </Animated.View>
+            ) : null}
+
+            {d.gameFeatures && d.weeklySideQuest ? (
+              <Animated.View entering={enter(0)} className="mx-margin mt-group rounded-card bg-card p-inset" style={{ gap: 10 }}>
+                <View style={{ gap: 2 }}>
+                  <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+                    OPTIONAL BONUS STEP
+                  </T>
+                  <T size={20} display style={{ color: burnt }}>
+                    {d.weeklySideQuest.activity.title}
+                  </T>
+                  <T size={14} tone="muted">
+                    One small bonus for the week · {minutesText(d.weeklySideQuest.activity.minutes)}. Skip freely.
+                  </T>
+                </View>
+                <View className="flex-row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      startSession(d.weeklySideQuest!.activity.id);
+                      router.push({ pathname: "/activity/[id]", params: { id: d.weeklySideQuest!.activity.id } });
+                    }}
+                    className="min-h-[44px] justify-center rounded-control bg-primary px-inset active:opacity-80"
+                  >
+                    <T size={14} weight="600" tone="onPrimary">Start</T>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      const prev = p.weeklySideQuest;
+                      dismissWeeklySideQuest(d.weeklySideQuest!.weekStart);
+                      toast.show({
+                        message: "Bonus step hidden for this week",
+                        action: { label: "Undo", onPress: () => restoreWeeklySideQuest(prev) },
+                      });
+                    }}
+                    className="min-h-[44px] justify-center rounded-control bg-secondary px-inset active:opacity-70"
+                  >
+                    <T size={14} weight="600">Not this week</T>
+                  </Pressable>
+                </View>
+              </Animated.View>
+            ) : null}
+
             {extraModules.map((m, i) => {
               const body = render[m.id](m.large);
               if (!body) return null;

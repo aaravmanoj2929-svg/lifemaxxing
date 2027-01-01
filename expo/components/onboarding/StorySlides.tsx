@@ -981,7 +981,7 @@ export function ProgressSlide({
       bottom={bottom}
       eyebrow="PROGRESS & FOCUS"
       title="Steady beats perfect."
-      subtitle="Track XP, active days, and forgiving runs — plus a built-in Pomodoro timer when you want focus."
+      subtitle="Track progress, active days, and forgiving streaks — plus a built-in focus timer in the Study room."
     >
       <DarkCard strong style={{ gap: 12 }}>
         <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -1014,7 +1014,7 @@ export function ProgressSlide({
           />
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <T weight="600" style={{ color: "#FFFBF7" }}>
-              Pomodoro focus
+              Focus timer
             </T>
             <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
               A calm 25-minute block whenever you need one. Preview here without logging XP.

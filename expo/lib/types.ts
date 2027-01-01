@@ -93,8 +93,11 @@ export type Prefs = {
   streaks: boolean;
   restDays: number;
   paused: boolean;
+  gameFeatures?: boolean;
   modules: ModuleSetting[];
 };
+
+export type ChapterLength = 5 | 10 | 20;
 
 export type Goal = {
   id: string;
@@ -104,7 +107,54 @@ export type Goal = {
   nextAction: string;
   perWeek: number;
   reviewDate: string;
+  deadline?: string;
   status: "active" | "paused";
+  chapterLength?: ChapterLength;
+};
+
+export type ChapterState = {
+  goalId: string;
+  chapterNumber: number;
+  stepInChapter: number;
+  chapterLength: ChapterLength;
+  totalLinked: number;
+  completedChapters: number;
+  chapterSteps: Completion[];
+};
+
+export type ChapterKeepsake = {
+  id: string;
+  goalId: string;
+  goalTitle: string;
+  domain: string;
+  chapterNumber: number;
+  steps: number;
+  completedOn: string;
+  stepTitles: string[];
+};
+
+export type BadgeProgress = {
+  id: string;
+  title: string;
+  detail: string;
+  symbol: string;
+  current: number;
+  target: number;
+  earned: boolean;
+};
+
+export type DailyThreeSlot = "easy" | "main" | "fun";
+export type DailyThreeItem = {
+  slot: DailyThreeSlot;
+  label: string;
+  activity: Activity;
+  done: boolean;
+};
+
+export type WeeklySideQuestState = {
+  weekStart: string;
+  activityId: string;
+  dismissed?: boolean;
 };
 
 export type CompletionSourceKind = "run" | "study" | "wind-down" | "reset" | "project";
@@ -121,6 +171,7 @@ export type Completion = {
   at: number;
   reflection?: string;
   source?: CompletionSource;
+  goalId?: string;
 };
 
 export type HealthLog = {
@@ -253,6 +304,10 @@ export type Profile = {
   stamps: Stamp[];
   healthLogs: HealthLog[];
   returnDismissedOn?: string;
+  freshStartDismissedOn?: string;
+  moreLikeThis?: string[];
+  tooHard?: string[];
+  weeklySideQuest?: WeeklySideQuestState | null;
   session: { activityId: string; startedAt: number } | null;
   exams?: Exam[];
   windDownChecklist?: WindDownItem[];

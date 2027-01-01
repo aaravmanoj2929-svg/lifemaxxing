@@ -79,14 +79,14 @@ export default function Plan() {
         </Block>
       ) : null}
 
-      <Block title="Rest and runs">
+      <Block title="Rest and streaks">
         <Group>
           <View style={pad}>
-            <Toggle label="Show my run of active days" value={prefs.streaks} onChange={(v) => setPrefs({ streaks: v })} />
+            <Toggle label="Show my active-day streak" value={prefs.streaks} onChange={(v) => setPrefs({ streaks: v })} />
           </View>
           {prefs.streaks ? (
             <View style={pad}>
-              <Slider label="Rest days that keep a run" value={prefs.restDays} min={0} max={3} ticks defaultValue={2} format={(v) => `${v} in a row`} detail="Missing more starts a new run. Nothing you earned is taken away." onChange={(v) => setPrefs({ restDays: v })} />
+              <Slider label="Rest days that keep a streak" value={prefs.restDays} min={0} max={3} ticks defaultValue={2} format={(v) => `${v} in a row`} detail="Missing more starts a new streak. Nothing you earned is taken away." onChange={(v) => setPrefs({ restDays: v })} />
             </View>
           ) : null}
           <View style={pad}>

@@ -5,21 +5,26 @@ import { HeaderActions } from "@/components/native";
 import { Group, PrimaryButton, Row } from "@/components/parts";
 import { Block, Screen } from "@/components/Screen";
 import { T } from "@/components/T";
-import { keyToDate } from "@/lib/engine";
-import { domainOf, useProfile } from "@/lib/store";
+import { formatChapterLabel, getGoalChapterState, goalDeadlineText } from "@/lib/chapters";
+import { domainOf, useProfile, useToday } from "@/lib/store";
 
 export default function Goals() {
   const p = useProfile();
+  const today = useToday();
   const active = p.goals.filter((g) => g.status === "active");
   const paused = p.goals.filter((g) => g.status === "paused");
-  const row = (g: (typeof p.goals)[number], i: number) => (
-    <Row
-      key={g.id}
-      title={g.title}
-      detail={`${domainOf(p, g.domain).short} · ${g.perWeek}× a week · review ${keyToDate(g.reviewDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}${i === 0 && g.status === "active" ? " · first priority" : ""}`}
-      onPress={() => router.push({ pathname: "/goal", params: { id: g.id } })}
-    />
-  );
+  const row = (g: (typeof p.goals)[number], i: number) => {
+    const ch = getGoalChapterState(g, p.completions);
+    const due = goalDeadlineText(g.deadline, today);
+    return (
+      <Row
+        key={g.id}
+        title={g.title}
+        detail={`${formatChapterLabel(ch)}${due ? ` · ${due}` : ""} · ${domainOf(p, g.domain).short} · ${g.perWeek}× a week${i === 0 && g.status === "active" ? " · main goal" : ""}`}
+        onPress={() => router.push({ pathname: "/goal", params: { id: g.id } })}
+      />
+    );
+  };
   return (
     <Screen>
       <HeaderActions actions={[{ icon: "plus", label: "New goal", onPress: () => router.push("/goal") }]} />

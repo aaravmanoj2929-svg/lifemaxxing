@@ -1,4 +1,24 @@
-import type { Activity, Level } from "./types";
+import type { Activity, ArchetypeId, Level } from "./types";
+
+export const layoutLabel: Record<ArchetypeId, string> = {
+  scholar: "Study",
+  athlete: "Fitness",
+  creator: "Creative",
+  builder: "Goals",
+  explorer: "Explore",
+  generalist: "Balanced",
+  mix: "Custom",
+};
+
+export const layoutLine: Record<ArchetypeId, string> = {
+  scholar: "Study plans and review come first.",
+  athlete: "Training rhythm, variety, and rest come first.",
+  creator: "Projects and practice sessions come first.",
+  builder: "Goal steps and milestones come first.",
+  explorer: "Trying new steps comes first.",
+  generalist: "A balanced week across your areas.",
+  mix: "Arrange Today however you like.",
+};
 
 export const effortName = ["", "Gentle", "Moderate", "Demanding"];
 export const levelName: Record<Level, string> = { new: "New to it", building: "Building consistency", experienced: "Experienced" };

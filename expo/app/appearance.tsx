@@ -94,6 +94,7 @@ export default function Appearance() {
           <View style={pad}><Toggle label="Larger text" value={prefs.largerText} onChange={(v) => setPrefs({ largerText: v })} /></View>
           <View style={pad}><Toggle label="Reduce transparency" detail="Glass becomes a solid surface" value={prefs.reduceTransparency} onChange={(v) => setPrefs({ reduceTransparency: v })} /></View>
           <View style={pad}><Toggle label="Low clutter" detail="Today shows only your list, focus and week" value={prefs.lowClutter} onChange={(v) => setPrefs({ lowClutter: v })} /></View>
+          <View style={pad}><Toggle label="Game features" detail="Progress map, daily three, bonus step, badges and brief celebrations. All progress is kept if turned off." value={prefs.gameFeatures !== false} onChange={(v) => setPrefs({ gameFeatures: v })} /></View>
         </Group>
       </Block>
     </Screen>

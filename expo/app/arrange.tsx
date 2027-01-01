@@ -8,18 +8,19 @@ import { defaultModules } from "@/lib/samples";
 import { setPrefs, useProfile } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
-import { archetypeOrder, archetypes } from "@/lib/themes";
+import { archetypeOrder } from "@/lib/themes";
 import type { ModuleId } from "@/lib/types";
+import { layoutLabel, layoutLine } from "@/lib/words";
 
 export default function Arrange() {
   const p = useProfile();
   const c = useThemeColors();
   const { modules, archetype } = p.prefs;
   const names: Record<ModuleId, string> = {
-    quests: "Today's list",
-    focus: "Main focus",
+    quests: "Today's steps",
+    focus: "Focus area",
     week: "This week",
-    special: archetypes[archetype].special,
+    special: "Helpful card",
     domains: "Your areas",
     level: "Level",
   };
@@ -38,14 +39,14 @@ export default function Arrange() {
 
   return (
     <Screen>
-      <T tone="muted">A starting layout only decides what leads. Nothing is locked: reorder, hide and resize as you like.</T>
+      <T tone="muted">Choose a simple starting layout. You can reorder, hide, and resize sections anytime.</T>
       <Block title="Starting layout">
         <View className="flex-row flex-wrap gap-stack">
           {archetypeOrder.map((id) => (
-            <Chip key={id} label={archetypes[id].name.replace("The ", "")} selected={archetype === id} onPress={() => setPrefs({ archetype: id, modules: defaultModules(id) })} />
+            <Chip key={id} label={layoutLabel[id]} selected={archetype === id} onPress={() => setPrefs({ archetype: id, modules: defaultModules(id) })} />
           ))}
         </View>
-        <T size={15} tone="muted">{archetypes[archetype].line}</T>
+        <T size={15} tone="muted">{layoutLine[archetype]}</T>
       </Block>
       <Block title="On Today">
         <Group>
@@ -66,7 +67,7 @@ export default function Arrange() {
             </View>
           ))}
         </Group>
-        <View className="flex-row"><QuietButton label="Back to this layout's order" onPress={() => setPrefs({ modules: defaultModules(archetype) })} /></View>
+        <View className="flex-row"><QuietButton label="Reset layout order" onPress={() => setPrefs({ modules: defaultModules(archetype) })} /></View>
       </Block>
     </Screen>
   );

@@ -13,8 +13,8 @@ import { readable } from "@/lib/layout";
 import { clearAllRuns } from "@/lib/runs-store";
 import { sampleOrder } from "@/lib/samples";
 import { domainOf, eraseMine, resetExamples, resetMyProgress, switchProfile, useAppState } from "@/lib/store";
-import { archetypes, themes } from "@/lib/themes";
-import { minutesText } from "@/lib/words";
+import { themes } from "@/lib/themes";
+import { layoutLabel, minutesText } from "@/lib/words";
 
 export default function ProfileTab() {
   const d = useDay();
@@ -46,13 +46,17 @@ export default function ProfileTab() {
     >
       <View style={{ paddingHorizontal: 4, gap: 2 }}>
         <T size={28} display>{p.prefs.name || "You"}</T>
-        <T tone="muted">Level {d.level.level} · {archetypes[p.prefs.archetype].name}{p.sample ? " · example" : ""}</T>
+        <T tone="muted">
+          {d.gameFeatures ? `Level ${d.level.level} · ` : ""}
+          {layoutLabel(p.prefs.archetype)} layout
+          {p.sample ? " · example" : ""}
+        </T>
       </View>
 
       <Group>
         <Row icon="slider.horizontal.3" title="My plan" value={`${minutesText(p.prefs.dailyMinutes)} a day`} onPress={() => router.push("/plan")} />
         <Row icon="flag" title="Goals" value={String(p.goals.filter((g) => g.status === "active").length)} onPress={() => router.push("/goals")} />
-        <Row icon="square.grid.2x2" title="Areas and focus" value={p.prefs.primary ? domainOf(p, p.prefs.primary).short : "None yet"} onPress={() => router.push("/onboarding")} />
+        <Row icon="square.grid.2x2" title="Focus area" value={p.prefs.primary ? domainOf(p, p.prefs.primary).short : "None yet"} onPress={() => router.push("/onboarding")} />
         <Row icon="book" title="Weekly review" onPress={() => router.push("/review")} />
       </Group>
 
@@ -64,15 +68,16 @@ export default function ProfileTab() {
           onPress={() => router.push("/sign-in")}
         />
         <Row icon="paintpalette" title="Appearance" value={themes[p.prefs.theme].name} onPress={() => router.push("/appearance")} />
-        <Row icon="list.bullet" title="Today layout" value={archetypes[p.prefs.archetype].name.replace("The ", "")} onPress={() => router.push("/arrange")} />
-        <Row icon="info.circle" title="How LifeMaxxing works" onPress={() => router.push("/evidence")} />
+        <Row icon="list.bullet" title="Today layout" value={layoutLabel(p.prefs.archetype)} onPress={() => router.push("/arrange")} />
+        <Row icon="play.circle" title="How it works" detail="Interactive tour" onPress={() => router.push("/tour")} />
+        <Row icon="info.circle" title="Sources and privacy" onPress={() => router.push("/evidence")} />
       </Group>
 
       <View style={{ gap: 12 }}>
         <Group>
           <Row
             icon="person.2"
-            title="Preview another profile"
+            title="Preview an example profile"
             value={profilesOpen ? "Hide" : state.activeId === "me" ? "Yours" : p.prefs.name}
             onPress={() => setProfilesOpen((v) => !v)}
           />
@@ -92,7 +97,7 @@ export default function ProfileTab() {
                 return (
                   <Row
                     key={id}
-                    title={id === "me" ? `${x.prefs.name || "My profile"}` : `${x.prefs.name}, ${archetypes[x.prefs.archetype].name.replace("The ", "")}`}
+                    title={id === "me" ? `${x.prefs.name || "My profile"}` : `${x.prefs.name}, ${layoutLabel(x.prefs.archetype)}`}
                     detail={id === "me" ? "Yours" : `Example · ${themes[x.prefs.theme].name} theme`}
                     selected={state.activeId === id}
                     onPress={() => switchProfile(id)}

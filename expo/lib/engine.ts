@@ -45,8 +45,8 @@ export function levelFor(xp: number): { level: number; into: number; span: numbe
 export const totalXp = (completions: Completion[]) => completions.reduce((s, c) => s + c.xp, 0);
 
 /**
- * Active days in the current run. Up to `rest` missed days in a row are rest, not a break, and today never
- * counts against the run before it is over. A longer gap starts a new run; nothing earned is removed.
+ * Active days in the current streak. Up to `rest` missed days in a row are rest, not a break, and today never
+ * counts against the streak before it is over. A longer gap starts a new streak; nothing earned is removed.
  */
 export function streak(days: Iterable<string>, today: string, rest = 2): number {
   const set = new Set(days);
@@ -70,6 +70,8 @@ export type Ctx = {
   completions: Completion[];
   favourites: string[];
   dismissed: string[];
+  moreLikeThis?: string[];
+  tooHard?: string[];
   today: string;
   domainName: (id: string) => string;
 };
@@ -105,9 +107,21 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
     const prev = lastDone.get(c.activityId);
     if (!prev || prev < c.date) lastDone.set(c.activityId, c.date);
   }
+  const byId = new Map(all.map((x) => [x.id, x]));
+  const tooHardSet = new Set(ctx.tooHard ?? []);
+  const likedDomains = new Set<string>();
+  const likedEfforts = new Set<number>();
+  for (const likedId of ctx.moreLikeThis ?? []) {
+    const liked = byId.get(likedId);
+    if (liked) {
+      likedDomains.add(liked.domain);
+      likedEfforts.add(liked.effort);
+    }
+  }
   const out: Scored[] = [];
   for (const a of all) {
     if (ctx.dismissed.includes(a.id)) continue;
+    if (tooHardSet.has(a.id)) continue;
     if (!isActivityRelevant(a, prefs)) continue;
     if (a.minutes > minutesForDay(prefs, today)) continue;
     const why: string[] = [];
@@ -170,6 +184,12 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
     if (ctx.favourites.includes(a.id)) {
       score += 10;
       why.push("you marked it as a favourite");
+    }
+    if (likedDomains.has(a.domain)) {
+      score += 14;
+      why.unshift("it is like one you asked to see more of");
+    } else if (likedEfforts.has(a.effort) && (ctx.moreLikeThis?.length ?? 0) > 0) {
+      score += 4;
     }
     const reason = `Suggested because ${why.slice(0, 2).join(" and ")}.`;
     out.push({ activity: a, score, reason });
@@ -253,7 +273,7 @@ export function milestones(completions: Completion[], reviews: number, today: st
     m("review", "Looked back", "Finish a weekly review", "book", reviews >= 1),
     m("level3", "Level 3", "Reach level 3", "trophy", lvl >= 3),
     m("level5", "Level 5", "Reach level 5", "rosette", lvl >= 5),
-    m("run", "Steady run", "Keep a ten-day run going, rest days included", "flame", streak(days, today) >= 10),
+    m("run", "Steady streak", "Keep a 10-day streak going, rest days included", "flame", streak(days, today) >= 10),
   ];
 }
 

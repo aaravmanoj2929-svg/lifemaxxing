@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useNow } from "@/components/native/useNow";
 
 import { library } from "./activities";
+import { getChapterKeepsakes, getGoalChapterState, normalizeChapterLength, resolveGoalIdForDomain } from "./chapters";
 import { getDomain } from "./domains";
 import { buildPlan, dayKey, findSwapCandidate, inferDomainsFromGoal, milestones, xpFor, type Milestone } from "./engine";
 import { ctxFor, defaultModules, defaultPrefs, emptyProfile, makeSamples } from "./samples";
@@ -11,6 +12,8 @@ import { DEFAULT_WIND_DOWN_CHECKLIST } from "./sleep";
 import type {
   Activity,
   AppState,
+  ChapterKeepsake,
+  ChapterLength,
   Completion,
   CompletionSource,
   CompletionSourceKind,
@@ -75,6 +78,11 @@ AsyncStorage.getItem(KEY)
           p.savingsGoal ??= null;
           p.resetReflections ??= [];
           p.projectChecklists ??= {};
+          // Chapter map, Explore feedback, and rewards defaults for existing profiles.
+          p.prefs.gameFeatures ??= true;
+          p.moreLikeThis ??= [];
+          p.tooHard ??= [];
+          p.weeklySideQuest ??= null;
         }
         state = saved;
       }
@@ -197,11 +205,15 @@ export function restoreInPlan(oldId: string, newIdToReplace: string) {
 }
 
 export function dismissReturn() {
-  update((p) => ({ ...p, returnDismissedOn: today() }));
+  update((p) => ({ ...p, returnDismissedOn: today(), freshStartDismissedOn: today() }));
 }
 
 export function startLightReturn() {
-  update((p) => replanned({ ...p, returnDismissedOn: today(), lighter: { ...p.lighter, [today()]: true } }));
+  update((p) => replanned({ ...p, returnDismissedOn: today(), freshStartDismissedOn: today(), lighter: { ...p.lighter, [today()]: true } }));
+}
+
+export function dismissFreshStart() {
+  update((p) => ({ ...p, freshStartDismissedOn: today(), returnDismissedOn: today() }));
 }
 
 export function dismissActivity(id: string) {
@@ -211,17 +223,84 @@ export function restoreDismissed(id: string) {
   update((p) => ({ ...p, dismissed: p.dismissed.filter((x) => x !== id) }));
 }
 
+export function markMoreLikeThis(id: string) {
+  update((p) => ({
+    ...p,
+    moreLikeThis: [...new Set([...(p.moreLikeThis ?? []), id])],
+    tooHard: (p.tooHard ?? []).filter((x) => x !== id),
+    dismissed: p.dismissed.filter((x) => x !== id),
+  }));
+}
+export function unmarkMoreLikeThis(id: string) {
+  update((p) => ({ ...p, moreLikeThis: (p.moreLikeThis ?? []).filter((x) => x !== id) }));
+}
+
+export function markTooHard(id: string) {
+  update((p) =>
+    replanned({
+      ...p,
+      tooHard: [...new Set([...(p.tooHard ?? []), id])],
+      moreLikeThis: (p.moreLikeThis ?? []).filter((x) => x !== id),
+      plan: { ...p.plan, [today()]: (p.plan[today()] ?? []).filter((x) => x !== id) },
+    }),
+  );
+}
+export function restoreTooHard(id: string) {
+  update((p) => ({ ...p, tooHard: (p.tooHard ?? []).filter((x) => x !== id) }));
+}
+
+export function resetExploreFeedback(): { dismissed: string[]; moreLikeThis: string[]; tooHard: string[] } {
+  const p = state.profiles[state.activeId];
+  const prev = {
+    dismissed: [...p.dismissed],
+    moreLikeThis: [...(p.moreLikeThis ?? [])],
+    tooHard: [...(p.tooHard ?? [])],
+  };
+  update((x) => replanned({ ...x, dismissed: [], moreLikeThis: [], tooHard: [] }));
+  return prev;
+}
+export function restoreExploreFeedback(prev: { dismissed: string[]; moreLikeThis: string[]; tooHard: string[] }) {
+  update((x) => replanned({ ...x, dismissed: prev.dismissed, moreLikeThis: prev.moreLikeThis, tooHard: prev.tooHard }));
+}
+
+export function setGoalChapterLength(goalId: string, length: ChapterLength) {
+  const normalized = normalizeChapterLength(length);
+  update((p) => ({
+    ...p,
+    goals: p.goals.map((g) => (g.id === goalId ? { ...g, chapterLength: normalized } : g)),
+  }));
+}
+
+export function setWeeklySideQuest(weekStart: string, activityId: string) {
+  update((p) => ({ ...p, weeklySideQuest: { weekStart, activityId, dismissed: false } }));
+}
+export function dismissWeeklySideQuest(weekStart: string) {
+  update((p) => ({
+    ...p,
+    weeklySideQuest: { weekStart, activityId: p.weeklySideQuest?.activityId ?? "", dismissed: true },
+  }));
+}
+export function restoreWeeklySideQuest(prev: Profile["weeklySideQuest"]) {
+  update((p) => ({ ...p, weeklySideQuest: prev ?? null }));
+}
+
 const toggled = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 export const toggleFavourite = (id: string) => update((p) => ({ ...p, favourites: toggled(p.favourites, id) }));
 export const toggleSaved = (id: string) => update((p) => ({ ...p, saved: toggled(p.saved, id) }));
 
-export type CompleteResult = { completion: Completion; earned: Milestone[]; levelUp: number | null };
+export type CompleteResult = {
+  completion: Completion;
+  earned: Milestone[];
+  levelUp: number | null;
+  chapterCompleted: ChapterKeepsake | null;
+};
 
-export function completeActivity(id: string, reflection?: string): CompleteResult | undefined {
+export function completeActivity(id: string, reflection?: string, opts?: { goalId?: string }): CompleteResult | undefined {
   const p = state.profiles[state.activeId];
   const a = findActivity(p, id);
   if (!a) return undefined;
   const day = today();
+  const goalId = resolveGoalIdForDomain(p.goals, a.domain, opts?.goalId);
   const completion: Completion = {
     id: newId(),
     activityId: a.id,
@@ -232,6 +311,7 @@ export function completeActivity(id: string, reflection?: string): CompleteResul
     date: day,
     at: Date.now(),
     reflection: reflection?.trim() || undefined,
+    goalId,
   };
   const before = milestones(p.completions, p.reviews.length, day);
   const completions = [...p.completions, completion];
@@ -245,8 +325,21 @@ export function completeActivity(id: string, reflection?: string): CompleteResul
     return level;
   };
   const levelUp = lvl(completions) > lvl(p.completions) ? lvl(completions) : null;
+
+  let chapterCompleted: ChapterKeepsake | null = null;
+  if (goalId) {
+    const goal = p.goals.find((g) => g.id === goalId);
+    if (goal) {
+      const chBefore = getGoalChapterState(goal, p.completions).completedChapters;
+      const chAfter = getGoalChapterState(goal, completions).completedChapters;
+      if (chAfter > chBefore) {
+        chapterCompleted = getChapterKeepsakes([goal], completions)[0] ?? null;
+      }
+    }
+  }
+
   update((x) => ({ ...x, completions, session: x.session?.activityId === id ? null : x.session }));
-  return { completion, earned, levelUp };
+  return { completion, earned, levelUp, chapterCompleted };
 }
 
 export function undoCompletion(completionId: string) {
@@ -291,6 +384,7 @@ export function recordLinkedCompletion(input: {
   effort?: 1 | 2 | 3;
   date?: string;
   reflection?: string;
+  goalId?: string;
 }): Completion | undefined {
   let created: Completion | undefined;
   update((p) => {
@@ -302,6 +396,7 @@ export function recordLinkedCompletion(input: {
       return p;
     }
     const mins = Math.max(1, Math.round(input.minutes));
+    const goalId = resolveGoalIdForDomain(p.goals, input.domain, input.goalId);
     const completion: Completion = {
       id: newId(),
       activityId: input.activityId,
@@ -313,6 +408,7 @@ export function recordLinkedCompletion(input: {
       at: Date.now(),
       reflection: input.reflection?.trim() || undefined,
       source: input.source,
+      goalId,
     };
     created = completion;
     return { ...p, completions: [...p.completions, completion] };
@@ -542,16 +638,11 @@ export function beginOnboarding() {
   commit({ ...state, activeId: "me", profiles: { ...state.profiles, me } });
 }
 
-/** Leaves setup. With nothing chosen, the person looks around with an example profile instead. */
+/** Leaves setup and opens the user's own profile (never an example person). */
 export function skipOnboarding() {
-  const me = state.profiles.me;
-  if (me && !me.prefs.domains.length && !me.completions.length) {
-    const { me: _gone, ...rest } = state.profiles;
-    commit({ onboarded: true, activeId: "scholar", profiles: rest });
-  } else {
-    commit({ ...state, onboarded: true });
-    if (me) update((p) => replanned(p));
-  }
+  const me = state.profiles.me ?? emptyProfile("me", defaultPrefs());
+  const next = me.prefs.domains.length ? replanned(me) : me;
+  commit({ ...state, onboarded: true, activeId: "me", profiles: { ...state.profiles, me: next } });
 }
 
 /**
@@ -648,6 +739,10 @@ export function resetMyProgress() {
       savingsGoal: null,
       exams: [],
       projectChecklists: {},
+      moreLikeThis: [],
+      tooHard: [],
+      weeklySideQuest: null,
+      freshStartDismissedOn: undefined,
     }),
   );
   AsyncStorage.removeItem(RUNS_KEY).catch(() => {});

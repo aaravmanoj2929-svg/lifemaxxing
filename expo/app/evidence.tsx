@@ -17,9 +17,9 @@ export default function Evidence() {
         <T>Every suggestion says why it is there. You can replace it, hide it for good, or ignore it. Your goals never change unless you change them.</T>
       </Block>
 
-      <Block title="XP, levels and runs">
-        <T>XP comes only from finishing an activity: longer and more demanding ones earn more. Opening the app earns nothing.</T>
-        <T>A run counts your active days and treats up to the number of rest days you choose as part of it. A longer gap starts a new run and removes nothing. There is no overall life score.</T>
+      <Block title="XP, levels and streaks">
+        <T>XP comes only from finishing a step: longer and more demanding ones earn more. Opening the app earns nothing.</T>
+        <T>A streak counts your active days and treats up to the number of rest days you choose as part of it. A longer gap starts a new streak and removes nothing. There is no overall life score.</T>
       </Block>
 
       <Block title="Care">

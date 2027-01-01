@@ -14,11 +14,31 @@ import { useToast } from "@/components/ui/Toast";
 import { getActivityGuide, getAreaGuide } from "@/lib/activity-guide";
 import { domains } from "@/lib/domains";
 import { isActivityRelevant } from "@/lib/engine";
+import {
+  QUICK_TIME_OPTIONS,
+  getRecentTryAgain,
+  getRelevantCollections,
+  getShortTrueReason,
+  type QuickTimeOption,
+} from "@/lib/explore-features";
 import { useDay } from "@/lib/hooks";
 import { readable, useColumns } from "@/lib/layout";
-import { dismissActivity, domainOf, restoreDismissed, setPrefs } from "@/lib/store";
+import {
+  dismissActivity,
+  domainOf,
+  markMoreLikeThis,
+  markTooHard,
+  resetExploreFeedback,
+  restoreDismissed,
+  restoreExploreFeedback,
+  restoreTooHard,
+  setPrefs,
+  startSession,
+  unmarkMoreLikeThis,
+} from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
+import type { Activity } from "@/lib/types";
 import { minutesText } from "@/lib/words";
 
 type Filter = "all" | "quick" | "study" | "focus" | "saved" | "mine";
@@ -39,13 +59,44 @@ export default function Explore() {
   const { p } = d;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [maxMinutes, setMaxMinutes] = useState<QuickTimeOption | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const { columns, width: itemWidth } = useColumns(160);
   const searching = query.trim() !== "" || filter !== "all";
+  const moreLikeThis = p.moreLikeThis ?? [];
+  const tooHard = p.tooHard ?? [];
+  const feedbackCount = p.dismissed.length + moreLikeThis.length + tooHard.length;
+  const blockedIds = useMemo(() => new Set([...p.dismissed, ...tooHard]), [p.dismissed, tooHard]);
+  const doneIds = useMemo(() => new Set(p.completions.map((x) => x.activityId)), [p.completions]);
+
   const visible = useMemo(() => d.all.filter((a) => isActivityRelevant(a, p.prefs)), [d.all, p.prefs]);
-  const picks = useMemo(() => d.ranked.slice(0, 3), [d.ranked]);
+
+  const picks = useMemo(() => {
+    const base = maxMinutes ? d.ranked.filter((r) => r.activity.minutes <= maxMinutes) : d.ranked;
+    return base.slice(0, maxMinutes ? 5 : 3);
+  }, [d.ranked, maxMinutes]);
+
+  const collections = useMemo(
+    () =>
+      getRelevantCollections({
+        activities: visible,
+        prefs: p.prefs,
+        goals: p.goals,
+        exams: p.exams,
+        today: d.today,
+        hour: new Date().getHours(),
+        blockedIds,
+      }),
+    [blockedIds, d.today, p.exams, p.goals, p.prefs, visible],
+  );
+
+  const tryAgain = useMemo(
+    () => getRecentTryAgain(visible, p.completions, blockedIds, 4),
+    [blockedIds, p.completions, visible],
+  );
 
   const activeFilterLabel = filter !== "all" ? filters.find((f) => f.id === filter)?.label : undefined;
 
@@ -53,6 +104,7 @@ export default function Explore() {
     if (!searching) return [];
     const q = query.trim().toLowerCase();
     return visible.filter((a) => {
+      if (maxMinutes && a.minutes > maxMinutes) return false;
       if (filter === "quick" && a.minutes > 10) return false;
       if (filter === "study" && a.domain !== "academics") return false;
       if (filter === "focus" && a.domain !== "focus") return false;
@@ -63,70 +115,154 @@ export default function Explore() {
       const guide = getActivityGuide(a);
       return `${a.title} ${a.benefit} ${guide.whatYouDo} ${dom.name}`.toLowerCase().includes(q);
     });
-  }, [filter, p, query, searching, visible]);
+  }, [filter, maxMinutes, p, query, searching, visible]);
 
   const surprise = () => {
-    const pool = visible.filter((a) => !p.dismissed.includes(a.id));
+    const pool = visible.filter((a) => !blockedIds.has(a.id) && (!maxMinutes || a.minutes <= maxMinutes));
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) router.push({ pathname: "/activity/[id]", params: { id: pick.id } });
+  };
+
+  const startActivity = (activity: Activity) => {
+    startSession(activity.id);
+    router.push({ pathname: "/activity/[id]", params: { id: activity.id } });
+  };
+
+  const handleMoreLikeThis = (activity: Activity) => {
+    const liked = moreLikeThis.includes(activity.id);
+    setOpenMenuId(null);
+    if (liked) {
+      unmarkMoreLikeThis(activity.id);
+      toast.show({
+        message: `Cleared preference for ${activity.title}`,
+        action: { label: "Undo", onPress: () => markMoreLikeThis(activity.id) },
+      });
+    } else {
+      markMoreLikeThis(activity.id);
+      toast.show({
+        message: `Showing more like ${activity.title}`,
+        action: { label: "Undo", onPress: () => unmarkMoreLikeThis(activity.id) },
+      });
+    }
+  };
+
+  const handleNotForMe = (activity: Activity) => {
+    setOpenMenuId(null);
+    dismissActivity(activity.id);
+    toast.show({
+      message: `Hid ${activity.title}`,
+      action: { label: "Undo", onPress: () => restoreDismissed(activity.id) },
+    });
+  };
+
+  const handleTooHard = (activity: Activity) => {
+    setOpenMenuId(null);
+    markTooHard(activity.id);
+    toast.show({
+      message: `Marked ${activity.title} as too hard`,
+      action: { label: "Undo", onPress: () => restoreTooHard(activity.id) },
+    });
+  };
+
+  const renderRecRow = (activity: Activity, reason: string) => {
+    const menuOpen = openMenuId === activity.id;
+    const liked = moreLikeThis.includes(activity.id);
+    return (
+      <View key={activity.id} className="px-inset py-item" style={{ gap: 8 }}>
+        <View className="flex-row items-center" style={{ gap: 10 }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: "/activity/[id]", params: { id: activity.id } })}
+            style={{ flex: 1, minWidth: 0, gap: 2 }}
+            className="active:opacity-70"
+          >
+            <View className="flex-row items-baseline justify-between" style={{ gap: 8 }}>
+              <T weight="600" style={{ flex: 1 }}>{activity.title}</T>
+              <T size={13} tone="muted" tabular>{minutesText(activity.minutes)}</T>
+            </View>
+            <T size={13} tone="muted" numberOfLines={2}>
+              {reason}
+            </T>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Start ${activity.title}`}
+            onPress={() => startActivity(activity)}
+            className="min-h-[40px] justify-center rounded-control bg-primary px-3 active:opacity-80"
+          >
+            <T size={13} weight="600" tone="onPrimary">Start</T>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`More options for ${activity.title}`}
+            accessibilityState={{ expanded: menuOpen }}
+            onPress={() => setOpenMenuId(menuOpen ? null : activity.id)}
+            className="h-[40px] w-[36px] items-center justify-center rounded-control bg-secondary active:opacity-70"
+          >
+            <SymbolView {...symbolProps("ellipsis")} size={16} tintColor={c.foreground} />
+          </Pressable>
+        </View>
+        {menuOpen ? (
+          <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+            <Chip
+              label={liked ? "Liked" : "More like this"}
+              selected={liked}
+              onPress={() => handleMoreLikeThis(activity)}
+            />
+            <Chip label="Not for me" onPress={() => handleNotForMe(activity)} />
+            <Chip label="Too hard" onPress={() => handleTooHard(activity)} />
+          </View>
+        ) : null}
+      </View>
+    );
   };
 
   const tiles = [...domains, ...p.customDomains.map((c) => domainOf(p, c.id))];
   const ready = d.ranked[0]?.activity;
   const header = (
-    <View style={{ gap: 16 }}>
-      {/* Picked for you first — minimal rows: title, time, and what you'll do */}
+    <View style={{ gap: 18 }}>
+      {/* I've got 5 / 15 / 30 minutes quick selector */}
+      {!searching ? (
+        <View className="px-margin" style={{ gap: 8 }}>
+          <T size={13} weight="600" tone="muted">
+            I&apos;ve got…
+          </T>
+          <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+            {QUICK_TIME_OPTIONS.map((mins) => (
+              <Chip
+                key={mins}
+                label={`${mins} min`}
+                selected={maxMinutes === mins}
+                onPress={() => setMaxMinutes((prev) => (prev === mins ? null : mins))}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {/* Picked for you first — with Start button, one short true reason, and More feedback */}
       {!searching && picks.length > 0 ? (
         <View className="px-margin" style={{ gap: 10 }}>
           <T size={20} display accessibilityRole="header" style={{ color: burnt }}>
-            Picked for you
+            {maxMinutes ? `Fits in ${maxMinutes} minutes` : "Picked for you"}
           </T>
           <Group>
-            {picks.map((pick) => {
-              const guide = getActivityGuide(pick.activity);
-              return (
-                <View
-                  key={pick.activity.id}
-                  className="flex-row items-center px-inset py-item"
-                  style={{ gap: 10 }}
-                >
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push({ pathname: "/activity/[id]", params: { id: pick.activity.id } })}
-                    style={{ flex: 1, minWidth: 0, gap: 2 }}
-                    className="active:opacity-70"
-                  >
-                    <View className="flex-row items-baseline justify-between" style={{ gap: 8 }}>
-                      <T weight="600" style={{ flex: 1 }}>{pick.activity.title}</T>
-                      <T size={13} tone="muted" tabular>{minutesText(pick.activity.minutes)}</T>
-                    </View>
-                    <T size={13} tone="muted" numberOfLines={2}>
-                      {guide.whatYouDo}
-                    </T>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Hide ${pick.activity.title}`}
-                    onPress={() => {
-                      dismissActivity(pick.activity.id);
-                      toast.show({
-                        message: `Hid ${pick.activity.title}`,
-                        action: {
-                          label: "Undo",
-                          onPress: () => restoreDismissed(pick.activity.id),
-                        },
-                      });
-                    }}
-                    className="min-h-[40px] justify-center rounded-control px-2 active:opacity-60"
-                  >
-                    <T size={12} tone="muted">
-                      Hide
-                    </T>
-                  </Pressable>
-                </View>
-              );
-            })}
+            {picks.map((pick) =>
+              renderRecRow(
+                pick.activity,
+                getShortTrueReason(pick, p.prefs, (id) => domainOf(p, id).short, {
+                  moreLikeThisIds: moreLikeThis,
+                  doneIds,
+                  maxMinutes: maxMinutes ?? undefined,
+                }),
+              ),
+            )}
           </Group>
+        </View>
+      ) : !searching && maxMinutes ? (
+        <View className="mx-margin rounded-card bg-card p-inset" style={{ gap: 8 }}>
+          <T weight="600">Nothing fits under {maxMinutes} minutes yet</T>
+          <T size={14} tone="muted">Try a longer slot or reset hidden items inside Filters.</T>
         </View>
       ) : !searching && ready ? (
         <Pressable
@@ -137,6 +273,39 @@ export default function Explore() {
           <T size={22} weight="600" tone="onPrimary" style={{ marginTop: 4 }}>{ready.title}</T>
           <T size={15} tone="onPrimary" style={{ opacity: 0.85 }}>{minutesText(ready.minutes)} · {getActivityGuide(ready).whatYouDo}</T>
         </Pressable>
+      ) : null}
+
+      {/* Relevant collections: Exam week, Wind down, Get moving (only shown when relevant) */}
+      {!searching && !maxMinutes && collections.length > 0 ? (
+        <View className="px-margin" style={{ gap: 14 }}>
+          {collections.map((col) => (
+            <View key={col.id} style={{ gap: 8 }}>
+              <View style={{ gap: 2 }}>
+                <T size={18} display style={{ color: burnt }}>
+                  {col.title}
+                </T>
+                <T size={13} tone="muted">
+                  {col.subtitle}
+                </T>
+              </View>
+              <Group>
+                {col.activities.map((a) => renderRecRow(a, getActivityGuide(a).whatYouDo))}
+              </Group>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* Try again for recently completed tasks */}
+      {!searching && !maxMinutes && tryAgain.length > 0 ? (
+        <View className="px-margin" style={{ gap: 8 }}>
+          <T size={18} display style={{ color: burnt }}>
+            Try again
+          </T>
+          <Group>
+            {tryAgain.map((a) => renderRecRow(a, "One you completed recently."))}
+          </Group>
+        </View>
       ) : null}
 
       {/* One button for search and all filters */}
@@ -184,6 +353,23 @@ export default function Explore() {
                 <Chip key={f.id} label={f.label} selected={filter === f.id} onPress={() => setFilter(f.id)} />
               ))}
             </ScrollView>
+            {feedbackCount > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  const prev = resetExploreFeedback();
+                  toast.show({
+                    message: "Explore preferences reset",
+                    action: { label: "Undo", onPress: () => restoreExploreFeedback(prev) },
+                  });
+                }}
+                className="min-h-[44px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
+              >
+                <T size={14} weight="600">
+                  Reset feedback ({feedbackCount})
+                </T>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>

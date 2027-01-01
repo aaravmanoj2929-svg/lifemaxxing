@@ -53,6 +53,7 @@ export function defaultPrefs(): Prefs {
     streaks: true,
     restDays: 2,
     paused: false,
+    gameFeatures: true,
     modules: defaultModules("generalist"),
   };
 }
@@ -70,6 +71,9 @@ export function emptyProfile(id: string, prefs: Prefs, sample = false): Profile 
     favourites: [],
     saved: [],
     dismissed: [],
+    moreLikeThis: [],
+    tooHard: [],
+    weeklySideQuest: null,
     custom: [],
     customDomains: [],
     reviews: [],
@@ -84,6 +88,8 @@ export const ctxFor = (p: Profile, today: string): Ctx => ({
   completions: p.completions,
   favourites: p.favourites,
   dismissed: p.dismissed,
+  moreLikeThis: p.moreLikeThis ?? [],
+  tooHard: p.tooHard ?? [],
   today,
   domainName: (id) => getDomain(id, p.customDomains).short,
 });

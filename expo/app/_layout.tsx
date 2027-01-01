@@ -139,6 +139,7 @@ export default function RootLayout() {
                     <Stack.Screen name="index" />
                     <Stack.Screen name="(tabs)" />
                     <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+                    <Stack.Screen name="tour" options={{ gestureEnabled: false }} />
                     <Stack.Screen name="activity/[id]" options={{ ...pushed, title: "" }} />
                     <Stack.Screen name="domain/[id]" options={{ ...pushed, title: "" }} />
                     <Stack.Screen name="plan" options={{ ...pushed, title: "My plan" }} />
