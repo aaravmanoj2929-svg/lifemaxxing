@@ -16,11 +16,11 @@ import { useToast } from "@/components/ui/Toast";
 import { Week } from "@/components/Week";
 import { isAIFeaturesVisible } from "@/lib/ai/types";
 import { formatChapterLabel, goalDeadlineText } from "@/lib/chapters";
-import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
+import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useEntrance } from "@/lib/motion";
-import { useRunsState } from "@/lib/runs-store";
+import { useRunHistory } from "@/lib/runs-store";
 import {
   addToPlan,
   dismissFreshStart,
@@ -61,7 +61,7 @@ export default function Today() {
   const enter = useEntrance("today");
   const c = useThemeColors();
   const burnt = useBurnt();
-  const { runs } = useRunsState();
+  const runs = useRunHistory();
   const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [justFinishedTitle, setJustFinishedTitle] = useState<string | null>(null);
@@ -136,14 +136,16 @@ export default function Today() {
   const rawReturnOffer = getReturnOffer(p.completions, today, prefs.restDays, p.returnDismissedOn);
   const returnOffer = !freshStartOffer && rawReturnOffer && rawReturnOffer.missedDays >= 3 ? rawReturnOffer : null;
   const shortReturnTask = (freshStartOffer || returnOffer)
-    ? [...d.ranked].sort((a, b) => a.activity.minutes - b.activity.minutes)[0]?.activity
+    ? d.ranked.reduce<(typeof d.ranked)[number] | undefined>(
+        (best, item) => !best || item.activity.minutes < best.activity.minutes ? item : best,
+        undefined,
+      )?.activity
     : undefined;
   const shortcutTool = toolForArea(prefs.primary || "growth");
   const shortcutRecord = getLatestToolRecord(shortcutTool.id, p, runs);
   const hour = new Date().getHours();
-  const weekSet = new Set(weekKeys(today));
   const goalSessionsThisWeek = activeGoal
-    ? p.completions.filter((x) => x.domain === activeGoal.domain && weekSet.has(x.date)).length
+    ? (d.completionIndex.weekByDomain.get(activeGoal.domain)?.count ?? 0)
     : 0;
 
   const twoMinActivity = twoMinTargetId ? d.byId.get(twoMinTargetId) : undefined;
@@ -322,7 +324,7 @@ export default function Today() {
     if (!prefs.primary) return null;
     const domain = domainOf(p, prefs.primary);
     const goal = p.goals.find((g) => g.domain === prefs.primary && g.status === "active");
-    const count = p.completions.filter((x) => x.domain === prefs.primary).length;
+    const count = (d.completionIndex.countByDomain.get(prefs.primary) ?? 0);
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`Focus area: ${domain.name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id: domain.id } })} className="active:opacity-80">
         <DomainArt domain={domain} style={{ height: large ? 196 : 120 }} />
@@ -344,7 +346,7 @@ export default function Today() {
           <SectionTitle>Due for review</SectionTitle>
           {due.length ? (
             due.map((r, i) => {
-              const last = p.completions.filter((x) => x.activityId === r.activity.id).map((x) => x.date).sort().pop();
+              const last = d.completionIndex.lastByActivity.get(r.activity.id);
               return (
                 <Fragment key={r.activity.id}>
                   {i > 0 ? <View className="h-hairline bg-border" /> : null}
@@ -359,7 +361,7 @@ export default function Today() {
       );
     }
     if (kind === "athlete") {
-      const days = new Set(p.completions.filter((x) => x.domain === "fitness").map((x) => x.date));
+      const days = d.completionIndex.fitnessDays;
       let streakDays = 0;
       for (let i = 0; i < 14; i++) {
         if (days.has(addDays(today, -i))) streakDays++;
@@ -381,14 +383,13 @@ export default function Today() {
       );
     }
     if (kind === "creator") {
-      const week = new Set(weekKeys(today));
       const goals = p.goals.filter((g) => g.status === "active");
       return (
         <View style={{ gap: 12 }}>
           <SectionTitle action={{ label: "All goals", onPress: () => router.push("/goals") }}>Projects</SectionTitle>
           {goals.length ? (
             goals.map((g) => {
-              const n = p.completions.filter((x) => x.domain === g.domain && week.has(x.date)).length;
+              const n = (d.completionIndex.weekByDomain.get(g.domain)?.count ?? 0);
               return <Meter key={g.id} label={g.title} value={Math.min(n, g.perWeek)} max={g.perWeek} valueText={`${n} of ${g.perWeek} this week`} />;
             })
           ) : (
@@ -418,7 +419,7 @@ export default function Today() {
       );
     }
     if (kind === "explorer") {
-      const tried = new Set(p.completions.map((x) => x.activityId));
+      const tried = new Set(d.completionIndex.lastByActivity.keys());
       const fresh = d.ranked.filter((r) => !tried.has(r.activity.id) && !plan.includes(r.activity)).slice(0, 3);
       return (
         <View>
@@ -432,8 +433,7 @@ export default function Today() {
         </View>
       );
     }
-    const week = new Set(weekKeys(today));
-    const per = prefs.domains.map((id) => ({ id, minutes: p.completions.filter((x) => x.domain === id && week.has(x.date)).reduce((s, x) => s + x.minutes, 0) }));
+    const per = prefs.domains.map((id) => ({ id, minutes: (d.completionIndex.weekByDomain.get(id)?.minutes ?? 0) }));
     const top = Math.max(30, ...per.map((x) => x.minutes));
     const quiet = per.filter((x) => x.minutes === 0);
     return (
@@ -456,7 +456,7 @@ export default function Today() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
           {prefs.domains.map((id) => {
             const domain = domainOf(p, id);
-            const count = p.completions.filter((x) => x.domain === id).length;
+            const count = (d.completionIndex.countByDomain.get(id) ?? 0);
             return (
               <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${domain.name}, ${skillStep(count).name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id } })} style={{ width: 128, gap: 8 }} className="active:opacity-70">
                 <DomainArt domain={domain} rounded={16} style={{ width: 128, height: 128 }} />

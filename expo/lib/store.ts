@@ -107,9 +107,11 @@ export function useReady(): boolean {
 export function useAppState(): AppState {
   return useSyncExternalStore(subscribe, () => state, () => state);
 }
+const getActiveProfile = () => state.profiles[state.activeId];
 export function useProfile(): Profile {
-  const s = useAppState();
-  return s.profiles[s.activeId];
+  // Subscribe to the active profile's identity, so changes to other profiles
+  // do not trigger a render in screens that only read the active profile.
+  return useSyncExternalStore(subscribe, getActiveProfile, getActiveProfile);
 }
 /** Today's local date key, moving on at midnight and when the app comes back to the front. */
 export function useToday(): string {

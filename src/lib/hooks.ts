@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { dayKey, levelFor, rank, streak, totalXp, weekStats } from "./engine";
-import { ctxFor } from "./samples";
-import { activitiesOf, completeActivity, undoCompletion, useHydrated, useProfile } from "./store";
+import { getPlanning } from "./planning-cache";
+import { completeActivity, undoCompletion, useHydrated, useProfile } from "./store";
 import type { Activity } from "./types";
 
 export function useToday(): string {
@@ -30,36 +30,47 @@ export function useSystemScheme(): "light" | "dark" {
   return scheme;
 }
 
+// Profiles are updated immutably. Share derived results across mounted screens.
+function computeDay(p: ReturnType<typeof useProfile>, today: string) {
+  const { all, byId, ranked, reasons } = getPlanning(p, today);
+  const plan = (p.plan[today] ?? []).map((id) => byId.get(id)).filter((a): a is Activity => !!a);
+  const doneToday = p.completions.filter((c) => c.date === today);
+  const done = new Set(doneToday.map((c) => c.activityId));
+  const xp = totalXp(p.completions);
+  const days = new Set(p.completions.map((c) => c.date));
+  return {
+    p,
+    today,
+    all,
+    byId,
+    ranked,
+    reasons,
+    plan,
+    done,
+    doneToday,
+    next: plan.find((a) => !done.has(a.id)),
+    stats: weekStats(p.completions, today),
+    xp,
+    level: levelFor(xp),
+    run: streak(days, today, p.prefs.restDays),
+    lighter: !!p.lighter[today],
+  };
+}
+
+const dayCache = new WeakMap<
+  ReturnType<typeof useProfile>,
+  { today: string; value: ReturnType<typeof computeDay> }
+>();
+
 export function useDay() {
   const p = useProfile();
   const today = useToday();
   return useMemo(() => {
-    const all = activitiesOf(p);
-    const byId = new Map(all.map((a) => [a.id, a]));
-    const ranked = rank(all, ctxFor(p, today));
-    const reasons = new Map(ranked.map((r) => [r.activity.id, r.reason]));
-    const plan = (p.plan[today] ?? []).map((id) => byId.get(id)).filter((a): a is Activity => !!a);
-    const doneToday = p.completions.filter((c) => c.date === today);
-    const done = new Set(doneToday.map((c) => c.activityId));
-    const xp = totalXp(p.completions);
-    const days = new Set(p.completions.map((c) => c.date));
-    return {
-      p,
-      today,
-      all,
-      byId,
-      ranked,
-      reasons,
-      plan,
-      done,
-      doneToday,
-      next: plan.find((a) => !done.has(a.id)),
-      stats: weekStats(p.completions, today),
-      xp,
-      level: levelFor(xp),
-      run: streak(days, today, p.prefs.restDays),
-      lighter: !!p.lighter[today],
-    };
+    const cached = dayCache.get(p);
+    if (cached?.today === today) return cached.value;
+    const value = computeDay(p, today);
+    dayCache.set(p, { today, value });
+    return value;
   }, [p, today]);
 }
 
