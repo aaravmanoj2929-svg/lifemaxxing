@@ -1,14 +1,12 @@
 import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
-import { Wash } from "@/components/Wash";
 import { dayKey } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
@@ -30,7 +28,7 @@ import {
   suggestNextStudyTopic,
 } from "@/lib/study";
 import { symbolProps } from "@/lib/symbols";
-import { useBurnt, useCardSurface, useThemeColors } from "@/lib/theme";
+import { useBurnt, useThemeColors } from "@/lib/theme";
 import type { TopicConfidence } from "@/lib/types";
 
 const CONFIDENCE_ORDER: TopicConfidence[] = ["not_yet", "shaky", "confident"];
@@ -39,11 +37,8 @@ export default function StudyRoom() {
   const { p, today } = useDay();
   const c = useThemeColors();
   const burnt = useBurnt();
-  const cardSurface = useCardSurface();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
-  const header = useHeaderHeight();
-  const top = Platform.OS === "ios" ? 8 : header + 8;
 
   const exams = p.exams ?? [];
   const suggestion = useMemo(() => suggestNextStudyTopic(exams, today), [exams, today]);
@@ -171,10 +166,8 @@ export default function StudyRoom() {
   };
 
   const cardStyle = {
-    backgroundColor: cardSurface,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: c.border,
+    backgroundColor: c.card,
+    borderRadius: 20,
     padding: 18,
     gap: 12,
   };
@@ -191,16 +184,15 @@ export default function StudyRoom() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: "Study room", headerTransparent: true }} />
-      <Wash />
+      <Stack.Screen options={{ title: "Study room" }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           readable,
           {
-            paddingHorizontal: 20,
-            paddingTop: top,
+            paddingHorizontal: 16,
+            paddingTop: 8,
             paddingBottom: clearance + insets.bottom + 32,
             gap: 16,
           },

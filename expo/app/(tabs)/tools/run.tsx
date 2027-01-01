@@ -1,5 +1,4 @@
 import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -19,7 +18,6 @@ import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
 import { RouteSvg } from "@/components/tools/RouteSvg";
-import { Wash } from "@/components/Wash";
 import { startScreenOffTracking, stopScreenOffTracking } from "@/lib/run-background-task";
 import {
   computeActiveMs,
@@ -42,7 +40,7 @@ import {
   useRunsState,
 } from "@/lib/runs-store";
 import { symbolProps } from "@/lib/symbols";
-import { useBurnt, useCardSurface, useThemeColors } from "@/lib/theme";
+import { useBurnt, useThemeColors } from "@/lib/theme";
 
 type Mode = "ready" | "active" | "summary" | "history";
 type GpsStatus = "idle" | "checking" | "good" | "weak" | "denied" | "services_off";
@@ -50,11 +48,8 @@ type GpsStatus = "idle" | "checking" | "good" | "weak" | "denied" | "services_of
 export default function RunTracker() {
   const c = useThemeColors();
   const burnt = useBurnt();
-  const cardSurface = useCardSurface();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
-  const header = useHeaderHeight();
-  const top = Platform.OS === "ios" ? 8 : header + 8;
 
   const { runs, activeRun, screenOffOptIn } = useRunsState();
   const [mode, setMode] = useState<Mode>(activeRun ? "active" : "ready");
@@ -298,10 +293,8 @@ export default function RunTracker() {
   };
 
   const cardStyle = {
-    backgroundColor: cardSurface,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: c.border,
+    backgroundColor: c.card,
+    borderRadius: 20,
     padding: 18,
     gap: 12,
   };
@@ -325,15 +318,14 @@ export default function RunTracker() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: "Run tracker", headerTransparent: true }} />
-      <Wash />
+      <Stack.Screen options={{ title: "Run tracker" }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           {
-            paddingHorizontal: 20,
-            paddingTop: top,
+            paddingHorizontal: 16,
+            paddingTop: 8,
             paddingBottom: clearance + insets.bottom + 32,
             gap: 16,
           },
@@ -355,9 +347,7 @@ export default function RunTracker() {
                 borderRadius: 14,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: mode === "ready" ? c.primary : cardSurface,
-                borderWidth: 1,
-                borderColor: mode === "ready" ? c.primary : c.border,
+                backgroundColor: mode === "ready" ? c.primary : c.card,
               }}
             >
               <T size={15} weight="600" tone={mode === "ready" ? "onPrimary" : "default"}>
@@ -374,9 +364,7 @@ export default function RunTracker() {
                 borderRadius: 14,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: mode === "history" ? c.primary : cardSurface,
-                borderWidth: 1,
-                borderColor: mode === "history" ? c.primary : c.border,
+                backgroundColor: mode === "history" ? c.primary : c.card,
               }}
             >
               <T size={15} weight="600" tone={mode === "history" ? "onPrimary" : "default"}>

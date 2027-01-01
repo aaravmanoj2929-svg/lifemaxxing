@@ -8,6 +8,7 @@ import { DomainArt, Group, PrimaryButton, QuietButton, Row } from "@/components/
 import { QuestRow } from "@/components/QuestRow";
 import { Block, Screen } from "@/components/Screen";
 import { T } from "@/components/T";
+import { getActivityGuide, getAreaGuide } from "@/lib/activity-guide";
 import { sources } from "@/lib/domains";
 import { skillNames, skillStep } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
@@ -24,6 +25,7 @@ export default function DomainScreen() {
   const domain = domainOf(p, id);
   const chosen = p.prefs.domains.includes(id);
   const acts = d.all.filter((a) => a.domain === id);
+  const areaGuide = getAreaGuide(domain, acts);
   const count = p.completions.filter((c) => c.domain === id).length;
   const skill = skillStep(count);
   const mine = p.prefs.levels[id] ?? "new";
@@ -46,11 +48,17 @@ export default function DomainScreen() {
     <Screen>
       <Stack.Screen options={{ title: domain.short }} />
       <DomainArt domain={domain} style={{ height: 220 }} />
-      <View style={{ gap: 4, marginTop: 16 }}>
+      <View style={{ gap: 8, marginTop: 16 }}>
         <T size={28} display accessibilityRole="header">{domain.name}</T>
-        <T tone="muted">{domain.blurb}</T>
+        <T>{areaGuide.helpsWith}</T>
+        <View className="rounded-card bg-card p-inset" style={{ gap: 2 }}>
+          <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.1 }}>
+            EXAMPLE
+          </T>
+          <T size={15} tone="muted">{areaGuide.example}</T>
+        </View>
       </View>
-      {domain.includes.length ? <T size={15} tone="muted" style={{ marginTop: 12 }}>Can include {domain.includes.join(", ").toLowerCase()}.</T> : null}
+
       <View className="mt-inset flex-row">
         {chosen ? <QuietButton label="Remove from my areas" onPress={toggle} /> : <View style={{ flex: 1 }}><PrimaryButton label="Add to my areas" icon="plus" onPress={toggle} /></View>}
       </View>
@@ -88,7 +96,7 @@ export default function DomainScreen() {
               {list.map((a, i) => (
                 <Fragment key={a.id}>
                   {i > 0 ? <View className="h-hairline bg-border" /> : null}
-                  <QuestRow activity={a} note={`${a.frequency ?? "Whenever you like"}${a.resources.length ? ` · needs ${a.resources.join(", ").toLowerCase()}` : ""}`} />
+                  <QuestRow activity={a} note={getActivityGuide(a).whatYouDo} />
                 </Fragment>
               ))}
             </View>

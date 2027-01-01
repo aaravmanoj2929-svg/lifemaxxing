@@ -1,15 +1,13 @@
 import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, TextInput, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
-import { Wash } from "@/components/Wash";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useReduceMotion } from "@/lib/motion";
@@ -22,7 +20,7 @@ import {
 } from "@/lib/store";
 import { computeRemainingMs, formatMmSs } from "@/lib/study";
 import { symbolProps } from "@/lib/symbols";
-import { useBurnt, useCardSurface, useThemeColors } from "@/lib/theme";
+import { useBurnt, useThemeColors } from "@/lib/theme";
 
 const DURATIONS = [1, 3, 5] as const;
 
@@ -30,12 +28,9 @@ export default function ResetTool() {
   const { p, today } = useDay();
   const c = useThemeColors();
   const burnt = useBurnt();
-  const cardSurface = useCardSurface();
   const still = useReduceMotion();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
-  const header = useHeaderHeight();
-  const top = Platform.OS === "ios" ? 8 : header + 8;
 
   const reflections = p.resetReflections ?? [];
   const timer = p.toolTimer?.kind === "reset" ? p.toolTimer : null;
@@ -131,26 +126,23 @@ export default function ResetTool() {
   };
 
   const cardStyle = {
-    backgroundColor: cardSurface,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: c.border,
+    backgroundColor: c.card,
+    borderRadius: 20,
     padding: 18,
     gap: 12,
   };
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: "Reset", headerTransparent: true }} />
-      <Wash />
+      <Stack.Screen options={{ title: "Reset" }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           readable,
           {
-            paddingHorizontal: 20,
-            paddingTop: top,
+            paddingHorizontal: 16,
+            paddingTop: 8,
             paddingBottom: clearance + insets.bottom + 32,
             gap: 16,
           },

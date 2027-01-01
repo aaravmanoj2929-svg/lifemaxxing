@@ -15,11 +15,10 @@ export default function Layout() {
         headerShown: true,
         headerLargeTitleEnabled: true,
         headerShadowVisible: false,
-        headerTransparent: true,
         headerTintColor: c.primary,
         headerTitleStyle: { color: c.foreground, fontFamily: t.family },
         headerLargeTitleStyle: { color: c.foreground, fontFamily: t.family },
-        headerStyle: { backgroundColor: "transparent" },
+        headerStyle: solid,
         contentStyle: { backgroundColor: c.background },
       }}
     >

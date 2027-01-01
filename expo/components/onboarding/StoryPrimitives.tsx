@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useState } from "react";
 import { Platform, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -25,16 +26,114 @@ import {
   ONBOARDING_GRADIENT_LOCATIONS,
 } from "@/lib/theme";
 
-/** Onboarding-only vertical sunset-to-obsidian gradient background. */
+const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
+
+/** Onboarding-only vertical sunset-to-obsidian gradient with a slow seamless drift. Static under Reduce Motion. */
 export function OnboardingBackdrop() {
+  const still = useReduceMotion();
+  const driftA = useSharedValue(0);
+  const driftB = useSharedValue(0);
+
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(driftA);
+      cancelAnimation(driftB);
+      driftA.value = 0;
+      driftB.value = 0;
+      return;
+    }
+    driftA.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 6000, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 6000, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      false,
+    );
+    driftB.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 6750, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 6750, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      false,
+    );
+    return () => {
+      cancelAnimation(driftA);
+      cancelAnimation(driftB);
+    };
+  }, [driftA, driftB, still]);
+
+  const layerAStyle = useAnimatedStyle(() => ({
+    opacity: 0.38 + driftA.value * 0.24,
+    transform: [
+      { translateX: (driftA.value - 0.5) * 34 },
+      { translateY: (driftA.value - 0.5) * 28 },
+      { scale: 1.06 + driftA.value * 0.05 },
+    ],
+  }));
+
+  const layerBStyle = useAnimatedStyle(() => ({
+    opacity: 0.24 + driftB.value * 0.22,
+    transform: [
+      { translateX: (0.5 - driftB.value) * 30 },
+      { translateY: (driftB.value - 0.5) * 32 },
+      { scale: 1.08 + (1 - driftB.value) * 0.05 },
+    ],
+  }));
+
   return (
-    <LinearGradient
-      colors={[...ONBOARDING_GRADIENT_COLORS]}
-      locations={[...ONBOARDING_GRADIENT_LOCATIONS]}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}
-    />
+    <View style={[StyleSheet.absoluteFill, { overflow: "hidden", pointerEvents: "none" }]}>
+      <LinearGradient
+        colors={[...ONBOARDING_GRADIENT_COLORS]}
+        locations={[...ONBOARDING_GRADIENT_LOCATIONS]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <AnimatedGradient
+        colors={[
+          ONBOARDING_GRADIENT_COLORS[0],
+          ONBOARDING_GRADIENT_COLORS[2],
+          ONBOARDING_GRADIENT_COLORS[3],
+          ONBOARDING_GRADIENT_COLORS[4],
+        ]}
+        locations={[0, 0.38, 0.72, 1]}
+        start={{ x: 0.15, y: 0 }}
+        end={{ x: 0.85, y: 1 }}
+        style={[
+          {
+            position: "absolute",
+            top: "-22%",
+            left: "-22%",
+            right: "-22%",
+            bottom: "-22%",
+          },
+          layerAStyle,
+        ]}
+      />
+      <AnimatedGradient
+        colors={[
+          ONBOARDING_GRADIENT_COLORS[1],
+          ONBOARDING_GRADIENT_COLORS[2],
+          ONBOARDING_GRADIENT_COLORS[0],
+          ONBOARDING_GRADIENT_COLORS[4],
+        ]}
+        locations={[0, 0.32, 0.65, 1]}
+        start={{ x: 0.85, y: 0.05 }}
+        end={{ x: 0.15, y: 0.95 }}
+        style={[
+          {
+            position: "absolute",
+            top: "-24%",
+            left: "-24%",
+            right: "-24%",
+            bottom: "-24%",
+          },
+          layerBStyle,
+        ]}
+      />
+    </View>
   );
 }
 

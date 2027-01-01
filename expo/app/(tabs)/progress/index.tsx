@@ -54,6 +54,7 @@ export default function Progress() {
   const [logMinutes, setLogMinutes] = useState("20");
   const [logNote, setLogNote] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   useEffect(() => {
     if (!pomodoroRunning) return;
@@ -136,6 +137,22 @@ export default function Progress() {
 
       <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: detailsOpen }}
+        onPress={() => setDetailsOpen((open) => !open)}
+        className="mt-group min-h-[52px] flex-row items-center justify-between rounded-card bg-card px-inset active:opacity-75"
+      >
+        <T weight="600">{detailsOpen ? "Hide details" : "Show details"}</T>
+        <SymbolView
+          {...symbolProps(detailsOpen ? "chevron.up" : "chevron.down")}
+          size={15}
+          tintColor={c.mutedForeground}
+        />
+      </Pressable>
+
+      {detailsOpen ? (
+      <>
       {/* Conditional tool record sections — rendered strictly when real records exist */}
       {runs.length > 0 ? (
         <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 6 }}>
@@ -313,6 +330,8 @@ export default function Progress() {
           </View>
         ))}
       </View>
+      </>
+      ) : null}
       </ScrollView>
       <Modal visible={logOpen} transparent animationType="slide" onRequestClose={() => setLogOpen(false)}>
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.34)" }}>

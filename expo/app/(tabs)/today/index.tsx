@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { Fragment, type ReactNode, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
+import { SymbolView } from "expo-symbols";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +29,7 @@ import {
   startSession,
   undoCompletion,
 } from "@/lib/store";
+import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 import { archetypes } from "@/lib/themes";
 import { getLatestToolRecord, toolForArea } from "@/lib/tools";
@@ -47,6 +49,7 @@ export default function Today() {
   const burnt = useBurnt();
   const { runs } = useRunsState();
   const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
+  const [moreOpen, setMoreOpen] = useState(false);
   // iOS insets the scroll view under its see-through bar by itself; elsewhere the screen clears the bar.
   const header = useHeaderHeight();
   const top = Platform.OS === "ios" ? 8 : header + 8;
@@ -108,7 +111,7 @@ export default function Today() {
       <Animated.View
         entering={enter(0)}
         className="mx-margin overflow-hidden rounded-card bg-card"
-        style={{ gap: 14, paddingHorizontal: 20, paddingVertical: 18, borderWidth: 1, borderColor: c.border }}
+        style={{ gap: 14, paddingHorizontal: 20, paddingVertical: 18 }}
       >
         <View style={{ gap: 4 }}>
           <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -432,6 +435,8 @@ export default function Today() {
   };
   const hidden = new Set<ModuleId>(prefs.lowClutter ? ["special", "domains", "level"] : []);
   const shown = prefs.modules.filter((m) => m.shown && !hidden.has(m.id));
+  const questsModule = shown.find((m) => m.id === "quests");
+  const extraModules = shown.filter((m) => m.id !== "quests");
 
   return (
     <View className="flex-1 bg-background">
@@ -442,16 +447,13 @@ export default function Today() {
           <T size={24} display style={{ color: burnt }}>
             {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
           </T>
-          <T size={14} tone="muted">
-            {dailyMessage(today)}
-          </T>
         </View>
 
         {returnOffer ? (
           <Animated.View
             entering={enter(0)}
             className="mx-margin mb-inset rounded-card bg-card p-inset"
-            style={{ gap: 10, borderWidth: 1, borderColor: c.border }}
+            style={{ gap: 10 }}
           >
             <T size={12} weight="700" style={{ letterSpacing: 1.5, color: burnt }}>
               WELCOME BACK
@@ -512,35 +514,65 @@ export default function Today() {
           </Pressable>
         ) : null}
 
-        {/* 3. Today's tasks and modules */}
-        {shown.map((m, i) => {
-          const body = render[m.id](m.large);
+        {/* 3. Today's tasks */}
+        {questsModule ? (() => {
+          const body = render.quests(questsModule.large);
           if (!body) return null;
           return (
-            <Animated.View key={m.id} entering={enter(i + 1)} className={m.id === "domains" ? "mt-group" : "mt-group px-margin"}>
+            <Animated.View entering={enter(1)} className="mt-group px-margin">
               {body}
             </Animated.View>
           );
-        })}
+        })() : null}
 
-        {/* 4. Tool shortcut */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open ${shortcutTool.name}`}
-          onPress={() => router.push(shortcutTool.route as never)}
-          className="mx-margin mt-group rounded-card bg-card p-inset active:opacity-80"
-          style={{ gap: 4, borderWidth: 1, borderColor: c.border }}
-        >
-          <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
-            TOOL SHORTCUT
-          </T>
-          <T size={20} display style={{ color: burnt }}>
-            {shortcutTool.name}
-          </T>
-          <T size={14} tone="muted">
-            {shortcutRecord ?? shortcutTool.purpose}
-          </T>
-        </Pressable>
+        {/* 4. Collapsed More section holding secondary modules and tool shortcut */}
+        <View className="mx-margin mt-group">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreOpen }}
+            onPress={() => setMoreOpen((v) => !v)}
+            className="min-h-[52px] flex-row items-center justify-between rounded-card bg-card px-inset active:opacity-75"
+          >
+            <T weight="600">More</T>
+            <SymbolView
+              {...symbolProps(moreOpen ? "chevron.up" : "chevron.down")}
+              size={15}
+              tintColor={c.mutedForeground}
+            />
+          </Pressable>
+        </View>
+
+        {moreOpen ? (
+          <>
+            {extraModules.map((m, i) => {
+              const body = render[m.id](m.large);
+              if (!body) return null;
+              return (
+                <Animated.View key={m.id} entering={enter(i)} className={m.id === "domains" ? "mt-group" : "mt-group px-margin"}>
+                  {body}
+                </Animated.View>
+              );
+            })}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${shortcutTool.name}`}
+              onPress={() => router.push(shortcutTool.route as never)}
+              className="mx-margin mt-group rounded-card bg-card p-inset active:opacity-80"
+              style={{ gap: 4 }}
+            >
+              <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+                TOOL SHORTCUT
+              </T>
+              <T size={20} display style={{ color: burnt }}>
+                {shortcutTool.name}
+              </T>
+              <T size={14} tone="muted">
+                {shortcutRecord ?? shortcutTool.purpose}
+              </T>
+            </Pressable>
+          </>
+        ) : null}
 
         {p.sample ? (
           <View className="mt-pause px-margin" style={{ gap: 12 }}>
