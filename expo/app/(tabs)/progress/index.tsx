@@ -15,9 +15,13 @@ import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { addHealthLog, domainOf, logFocusBlock } from "@/lib/store";
 import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
+import { formatCents, monthlySpendingTotals, savingsProgress } from "@/lib/money";
+import { formatDistanceLabel, formatElapsed } from "@/lib/run-math";
+import { useRunsState } from "@/lib/runs-store";
+import { formatSleepDuration } from "@/lib/sleep";
 import * as FileSystem from "expo-file-system/legacy";
 import { symbolProps } from "@/lib/symbols";
-import { useThemeColors } from "@/lib/theme";
+import { useBurnt, useThemeColors } from "@/lib/theme";
 import { minutesText } from "@/lib/words";
 import type { HealthLogKind } from "@/lib/types";
 
@@ -25,6 +29,8 @@ export default function Progress() {
   const d = useDay();
   const { p, today } = d;
   const c = useThemeColors();
+  const burnt = useBurnt();
+  const { runs } = useRunsState();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const data = p.prefs.density === "data";
@@ -69,24 +75,122 @@ export default function Progress() {
     setLogOpen(false);
     setLogNote("");
   };
-  const exportData = async (format: "csv" | "json") => {
-    setExporting(true);
-    try {
-      const body = format === "csv" ? formatActivityCsv(p.completions, p.healthLogs ?? []) : formatActivityJson(p.completions, p.healthLogs ?? []);
-      const uri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "") + "lifemaxxing-activity." + format;
-      await FileSystem.writeAsStringAsync(uri, body, { encoding: FileSystem.EncodingType.UTF8 });
-      Alert.alert("Export ready", "Saved locally as lifemaxxing-activity." + format);
-    } catch {
-      Alert.alert("Export unavailable", "Your data is still stored locally on this device.");
-    } finally {
-      setExporting(false);
+  const exportData = (format: "csv" | "json") => {
+    const runExport = async (includeRoutes: boolean) => {
+      setExporting(true);
+      try {
+        const opts = { runs, includeRoutes };
+        const body =
+          format === "csv"
+            ? formatActivityCsv(p.completions, p.healthLogs ?? [], opts)
+            : formatActivityJson(p.completions, p.healthLogs ?? [], opts);
+        const uri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "") + "lifemaxxing-activity." + format;
+        await FileSystem.writeAsStringAsync(uri, body, { encoding: FileSystem.EncodingType.UTF8 });
+        Alert.alert(
+          "Export ready",
+          `Saved locally as lifemaxxing-activity.${format}${includeRoutes ? " (with routes)" : " (without GPS routes)"}.`,
+        );
+      } catch {
+        Alert.alert("Export unavailable", "Your data is still stored locally on this device.");
+      } finally {
+        setExporting(false);
+      }
+    };
+
+    if (runs.length > 0) {
+      Alert.alert("Include GPS routes?", "Routes stay off exports unless you choose to include them.", [
+        { text: "Exclude routes", onPress: () => void runExport(false) },
+        { text: "Include routes", onPress: () => void runExport(true) },
+        { text: "Cancel", style: "cancel" },
+      ]);
+    } else {
+      void runExport(false);
     }
   };
+
+  const thisWeekKeys = new Set(weekKeys(today));
+  const weekCompletions = p.completions.filter((x) => thisWeekKeys.has(x.date));
+  const weekActiveMinutes = weekCompletions.reduce((sum, x) => sum + x.minutes, 0);
+  const weekRestDays = 7 - new Set(weekCompletions.map((x) => x.date)).size;
+
+  const studyLogs = p.completions.filter((x) => x.domain === "academics" || x.source?.kind === "study");
+  const sleepEntries = p.sleepEntries ?? [];
+  const spendingEntries = p.spendingEntries ?? [];
+  const monthSpending = monthlySpendingTotals(spendingEntries, today.slice(0, 7));
+  const savings = p.savingsGoal ?? null;
 
   return (
     <>
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="bg-background" contentContainerStyle={[readable, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}>
+      <View className="mb-inset rounded-card bg-card p-inset" style={{ gap: 6 }}>
+        <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+          THIS WEEK
+        </T>
+        <T size={22} display style={{ color: burnt }}>
+          {weekCompletions.length} {weekCompletions.length === 1 ? "completion" : "completions"} · {minutesText(weekActiveMinutes)}
+        </T>
+        <T size={14} tone="muted">
+          {weekRestDays} rest {weekRestDays === 1 ? "day" : "days"} this week. No rankings, no comparisons.
+        </T>
+      </View>
+
       <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />
+
+      {/* Conditional tool record sections — rendered strictly when real records exist */}
+      {runs.length > 0 ? (
+        <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 6 }}>
+          <T size={20} display style={{ color: burnt }}>
+            Runs
+          </T>
+          <T size={15} weight="600" tabular>
+            {runs.length} {runs.length === 1 ? "run" : "runs"} · {formatDistanceLabel(runs.reduce((s, r) => s + r.metres, 0))} total
+          </T>
+          <T size={13} tone="muted">
+            Latest: {formatDistanceLabel(runs[0].metres)} in {formatElapsed(runs[0].activeMs)}
+          </T>
+        </View>
+      ) : null}
+
+      {(studyLogs.length > 0 || (p.exams?.length ?? 0) > 0) ? (
+        <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 6 }}>
+          <T size={20} display style={{ color: burnt }}>
+            Study
+          </T>
+          <T size={15} weight="600" tabular>
+            {minutesText(studyLogs.reduce((s, x) => s + x.minutes, 0))} logged · {p.exams?.length ?? 0} {(p.exams?.length ?? 0) === 1 ? "exam" : "exams"}
+          </T>
+        </View>
+      ) : null}
+
+      {sleepEntries.length > 0 ? (
+        <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 6 }}>
+          <T size={20} display style={{ color: burnt }}>
+            Sleep
+          </T>
+          <T size={15} weight="600" tabular>
+            Latest: {formatSleepDuration(sleepEntries[0].minutes)} ({sleepEntries[0].bedtime} → {sleepEntries[0].wakeTime})
+          </T>
+          <T size={13} tone="muted">
+            {sleepEntries.length} manual {sleepEntries.length === 1 ? "entry" : "entries"} saved.
+          </T>
+        </View>
+      ) : null}
+
+      {(spendingEntries.length > 0 || savings) ? (
+        <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 6 }}>
+          <T size={20} display style={{ color: burnt }}>
+            Money
+          </T>
+          <T size={15} weight="600" tabular>
+            {formatCents(monthSpending.totalCents)} spent in {today.slice(0, 7)}
+          </T>
+          {savings ? (
+            <T size={13} tone="muted">
+              {savings.name}: {savingsProgress(savings).percent}% saved
+            </T>
+          ) : null}
+        </View>
+      ) : null}
 
       <View className="mt-group rounded-card bg-card p-inset" style={{ gap: 16 }}>
         <SectionTitle>Momentum</SectionTitle>

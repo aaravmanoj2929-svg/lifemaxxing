@@ -15,7 +15,12 @@
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
-      "bundleIdentifier": "app.p9bbc4f78d82343898ec3411d3fb9681f"
+      "bundleIdentifier": "app.p9bbc4f78d82343898ec3411d3fb9681f",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "LifeMaxxing uses your location to record distance, pace and route while you track a run or walk.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Optional screen-off tracking lets LifeMaxxing keep recording your run or walk when the screen locks.",
+        "UIBackgroundModes": ["location"]
+      }
     },
     "web": {
       "bundler": "metro",
@@ -28,10 +33,27 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "LifeMaxxing uses your location to record distance, pace and route while you track a run or walk.",
+          "locationAlwaysAndWhenInUsePermission": "Optional screen-off tracking lets LifeMaxxing keep recording your run or walk when the screen locks.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
     ],
     "android": {
-      "package": "app.p9bbc4f78d82343898ec3411d3fb9681f"
+      "package": "app.p9bbc4f78d82343898ec3411d3fb9681f",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
+      ]
     }
   }
 }

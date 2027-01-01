@@ -2,13 +2,13 @@ import { Tabs } from "expo-router/js-tabs";
 import { SymbolView } from "expo-symbols";
 
 import { FloatingTabBar } from "@/components/floating-tab-bar";
-import { tabAction, tabs } from "@/lib/tabs";
+import { tabs } from "@/lib/tabs";
 import { useThemeColors } from "@/lib/theme";
 
 export default function TabsLayout() {
   const c = useThemeColors();
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: c.primary }} tabBar={(props) => <FloatingTabBar {...props} action={tabAction} />}>
+    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: c.primary }} tabBar={(props) => <FloatingTabBar {...props} />}>
       {tabs.map((tab) => (
         <Tabs.Screen
           key={tab.name}
@@ -16,7 +16,6 @@ export default function TabsLayout() {
           options={{ title: tab.title, tabBarIcon: ({ color, size }) => <SymbolView name={{ web: tab.web as never }} tintColor={color} size={size} /> }}
         />
       ))}
-      <Tabs.Screen name="action" options={{ href: null }} />
     </Tabs>
   );
 }

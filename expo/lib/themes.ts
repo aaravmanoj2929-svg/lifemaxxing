@@ -37,8 +37,8 @@ type ThemeDef = {
   week: WeekStyle;
   /** Section titles set in small sans capitals with tracking, as a printed page or a score sheet would. */
   caps: boolean;
-  /** The full-screen gradient behind a screen, top to bottom: a cool sky settling into a warm ground. */
-  wash: { light: [string, string, string]; dark: [string, string, string] };
+  /** The full-screen gradient behind a screen, top to bottom. */
+  wash: { light: string[]; dark: string[]; locations?: number[] };
   /** A soft warm light from the top corner, laid over the wash. */
   glow: { light: string; dark: string };
 };
@@ -89,8 +89,12 @@ export const themes: Record<ThemeId, ThemeDef> = {
     fonts: newsreader("Newsreader_500Medium"),
     week: "bars",
     caps: false,
-    wash: { light: ["#e8ecee", "#f7f1e6", "#f6dfc6"], dark: ["#1c1a22", "#191513", "#33200f"] },
-    glow: { light: "#f0c49a", dark: "#5a3018" },
+    wash: {
+      light: ["#6E2A1F", "#B8481F", "#E06F2C", "#A8321F", "#120B0C"],
+      dark: ["#6E2A1F", "#B8481F", "#E06F2C", "#A8321F", "#120B0C"],
+      locations: [0, 0.25, 0.45, 0.68, 0.85],
+    },
+    glow: { light: "#E06F2C", dark: "#B8481F" },
   },
   editorial: {
     name: "Editorial",
@@ -204,16 +208,18 @@ export function tokenVars(t: Tokens): Record<string, string> {
 /** The burnt orange the app's serif headlines are set in; dark enough for milky paper, light enough for night. */
 export const burnt = { light: "#8f3a0b", dark: "#f2a562" } as const;
 
-export type Wash = { colors: [string, string, string]; glow: string; flat: boolean };
+export type Wash = { colors: string[]; locations: number[]; glow: string; flat: boolean };
 
 /** The gradient behind a screen. High Contrast flattens it to the plain ground. */
 export function resolveWash(cfg: ThemeConfig, scheme: "light" | "dark"): Wash {
   if (cfg.appearance === "contrast") {
     const bg = resolveTokens(cfg, scheme).background;
-    return { colors: [bg, bg, bg], glow: bg, flat: true };
+    return { colors: [bg, bg, bg], locations: [0, 0.5, 1], glow: bg, flat: true };
   }
   const def = themes[cfg.theme];
-  return { colors: def.wash[scheme], glow: def.glow[scheme], flat: false };
+  const colors = def.wash[scheme];
+  const locations = def.wash.locations ?? [0, 0.42, 1];
+  return { colors, locations, glow: def.glow[scheme], flat: false };
 }
 
 export const archetypes: Record<ArchetypeId, { name: string; line: string; theme: ThemeId; special: string }> = {

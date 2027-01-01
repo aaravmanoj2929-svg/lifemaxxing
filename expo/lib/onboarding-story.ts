@@ -4,6 +4,94 @@ import type { Activity } from "./types";
 export const STORY_SAMPLE_IDS = ["ac-cards", "ac-recall", "ac-plan"] as const;
 export const STORY_SWAP_ID = "ac-teach" as const;
 
+export type StoryGoalId = "exams" | "fitness" | "sleep" | "finance" | "focus";
+
+export type GoalPreset = {
+  id: StoryGoalId | "general";
+  /** Short selectable chip label on Page 1. */
+  label: string;
+  /** Full goal text echoed on Page 2, Your next chapter, and prefilled on Make it yours. */
+  goalText: string;
+  /** Primary life-area ID for matching fallback lookups. */
+  domain: string;
+  /** Real activity IDs from expo/lib/activities. */
+  activityIds: readonly [string, string, string];
+  /** Distinct real swap candidate from the same area. */
+  swapId: string;
+};
+
+export const TYPEWRITER_GOALS: readonly string[] = [
+  "Revise for exams",
+  "Make better financial decisions",
+  "Improve my physical body",
+  "Sleep more consistently",
+  "Stay focused without burning out",
+];
+
+export const PAGE1_EXPLANATION =
+  "One big goal becomes a few small, doable steps you can actually start today.";
+
+export function splitWords(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean);
+}
+
+export const GOAL_PRESETS: GoalPreset[] = [
+  {
+    id: "exams",
+    label: "Revise for exams",
+    goalText: "Revise for exams",
+    domain: "academics",
+    activityIds: ["ac-cards", "ac-recall", "ac-plan"],
+    swapId: "ac-teach",
+  },
+  {
+    id: "fitness",
+    label: "Body conditioning",
+    goalText: "Improve my physical body",
+    domain: "fitness",
+    activityIds: ["fi-mobility", "fi-walk", "fi-strength"],
+    swapId: "fi-balance",
+  },
+  {
+    id: "sleep",
+    label: "Sleep",
+    goalText: "Sleep more consistently",
+    domain: "sleep",
+    activityIds: ["sl-dump", "sl-light", "sl-wind"],
+    swapId: "sl-time",
+  },
+  {
+    id: "finance",
+    label: "Financial decisions",
+    goalText: "Make better financial decisions",
+    domain: "finance",
+    activityIds: ["mo-track", "mo-compare", "mo-budget"],
+    swapId: "mo-want",
+  },
+  {
+    id: "focus",
+    label: "Focus",
+    goalText: "Stay focused without burning out",
+    domain: "focus",
+    activityIds: ["fo-start", "fo-three", "fo-block"],
+    swapId: "fo-tidy",
+  },
+];
+
+export const GENERAL_PRESET: GoalPreset = {
+  id: "general",
+  label: "A general example",
+  goalText: "Build momentum one step at a time",
+  domain: "growth",
+  activityIds: ["gr-goal", "fo-start", "fi-walk"],
+  swapId: "we-breath",
+};
+
+export function getGoalPreset(goalId: StoryGoalId | null): GoalPreset {
+  if (!goalId) return GENERAL_PRESET;
+  return GOAL_PRESETS.find((p) => p.id === goalId) ?? GENERAL_PRESET;
+}
+
 export type StoryFilter = "all" | "quick" | "study" | "focus";
 
 export const STORY_FILTERS: { id: StoryFilter; label: string }[] = [
@@ -14,7 +102,10 @@ export const STORY_FILTERS: { id: StoryFilter; label: string }[] = [
 ];
 
 export type StoryProgress = {
-  problemTapped: boolean;
+  /** Flips true after Page 1 finishes one automatic typewriter cycle (or immediately under Reduce Motion). */
+  typewriterDone: boolean;
+  /** Optional goal picked on Page 1 after the cycle finishes. */
+  selectedGoalId: StoryGoalId | null;
   splitDone: boolean;
   todayConfirmed: boolean;
   demoCheckedId: string | null;
@@ -25,7 +116,8 @@ export type StoryProgress = {
 };
 
 export const INITIAL_STORY_PROGRESS: StoryProgress = {
-  problemTapped: false,
+  typewriterDone: false,
+  selectedGoalId: null,
   splitDone: false,
   todayConfirmed: false,
   demoCheckedId: null,
@@ -51,13 +143,13 @@ export type StorySlideMeta = {
 };
 
 export const STORY_SLIDES: StorySlideMeta[] = [
-  { id: "problem", eyebrow: "THE PROBLEM", hint: "Tap the task above" },
-  { id: "breakdown", eyebrow: "SMALL STEPS", hint: "Tap to match 3 steps" },
+  { id: "problem", eyebrow: "ONE APP, ANY GOAL", hint: "Just watch for a moment" },
+  { id: "breakdown", eyebrow: "SMALL STEPS", hint: "Tap to see real steps" },
   { id: "today", eyebrow: "TODAY", hint: "Tap the first step" },
   { id: "tryit", eyebrow: "TRY IT", hint: "Tick off one step" },
   { id: "swap", eyebrow: "SWAP & RETURN", hint: "Tap swap on a step" },
   { id: "chapter", eyebrow: "YOUR NEXT CHAPTER", hint: "Tap to see it move" },
-  { id: "explore", eyebrow: "EXPLORE", hint: "Tap a filter chip" },
+  { id: "explore", eyebrow: "EXPLORE", hint: "Optional · tap Next anytime" },
   { id: "progress", eyebrow: "PROGRESS & FOCUS", hint: "Tap Start on the timer" },
   { id: "personalize", eyebrow: "MAKE IT YOURS", hint: "" },
 ];
@@ -67,7 +159,7 @@ export function isStorySlideUnlocked(index: number, progress: StoryProgress): bo
   if (!slide) return false;
   switch (slide.id) {
     case "problem":
-      return progress.problemTapped;
+      return progress.typewriterDone;
     case "breakdown":
       return progress.splitDone;
     case "today":
@@ -79,7 +171,8 @@ export function isStorySlideUnlocked(index: number, progress: StoryProgress): bo
     case "chapter":
       return progress.chapterRevealed;
     case "explore":
-      return progress.exploreFilterTapped;
+      // Page 7: users can tap Next without selecting anything.
+      return true;
     case "progress":
       return progress.pomodoroTapped;
     case "personalize":
@@ -87,18 +180,28 @@ export function isStorySlideUnlocked(index: number, progress: StoryProgress): bo
   }
 }
 
-export function getStorySampleActivities(all: Activity[]): {
+export function getStorySampleActivities(
+  all: Activity[],
+  goalId: StoryGoalId | null = "exams",
+): {
+  preset: GoalPreset;
   steps: Activity[];
   swapCandidate: Activity | undefined;
 } {
+  const preset = getGoalPreset(goalId);
   const byId = new Map(all.map((a) => [a.id, a]));
-  const picked = STORY_SAMPLE_IDS.map((id) => byId.get(id)).filter((a): a is Activity => Boolean(a));
-  const steps = picked.length === 3 ? picked : all.filter((a) => a.domain === "academics").slice(0, 3);
+  const picked = preset.activityIds
+    .map((id) => byId.get(id))
+    .filter((a): a is Activity => Boolean(a));
+  const steps =
+    picked.length === 3
+      ? picked
+      : all.filter((a) => a.domain === preset.domain).slice(0, 3);
   const swapCandidate =
-    byId.get(STORY_SWAP_ID) ??
-    all.find((a) => a.domain === "academics" && !steps.some((s) => s.id === a.id)) ??
+    byId.get(preset.swapId) ??
+    all.find((a) => a.domain === preset.domain && !steps.some((s) => s.id === a.id)) ??
     all.find((a) => !steps.some((s) => s.id === a.id));
-  return { steps, swapCandidate };
+  return { preset, steps, swapCandidate };
 }
 
 export function filterStoryExplore(all: Activity[], filter: StoryFilter, limit = 3): Activity[] {

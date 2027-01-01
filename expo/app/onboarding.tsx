@@ -1,13 +1,16 @@
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import { vars } from "nativewind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
+  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -23,9 +26,9 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { Glass } from "@/components/Glass";
 import { GoogleButton } from "@/components/GoogleButton";
 import { HandDrawnArrow } from "@/components/onboarding/HandDrawnArrow";
+import { DarkCard, OnboardingBackdrop, SoftGlassDock } from "@/components/onboarding/StoryPrimitives";
 import { renderStorySlide } from "@/components/onboarding/StorySlides";
 import { PrimaryButton } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
@@ -33,18 +36,20 @@ import { Field } from "@/components/Screen";
 import { Slider } from "@/components/Slider";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
-import { Wash } from "@/components/Wash";
 import { library } from "@/lib/activities";
 import { signInWithGoogle, useAccount } from "@/lib/auth";
 import { planMinutes, rank } from "@/lib/engine";
 import { readable } from "@/lib/layout";
 import { project, rubberband, tempo, useReduceMotion } from "@/lib/motion";
 import {
+  getGoalPreset,
   getStorySampleActivities,
+  GOAL_PRESETS,
   INITIAL_STORY_PROGRESS,
   isStorySlideUnlocked,
   STORY_SLIDES,
   type StoryFilter,
+  type StoryGoalId,
   type StoryProgress,
 } from "@/lib/onboarding-story";
 import { ctxFor, planDefaults } from "@/lib/samples";
@@ -61,7 +66,13 @@ import {
   useProfile,
   useToday,
 } from "@/lib/store";
-import { useBurnt, useThemeColors, useWash } from "@/lib/theme";
+import {
+  ONBOARDING_BURNT,
+  ONBOARDING_GRADIENT_COLORS,
+  onboardingTokens,
+  ThemeOverrideProvider,
+} from "@/lib/theme";
+import { tokenVars } from "@/lib/themes";
 import { minutesText } from "@/lib/words";
 
 const LAST_INDEX = STORY_SLIDES.length - 1;
@@ -80,21 +91,19 @@ export default function Onboarding() {
   const state = useAppState();
   const p = useProfile();
   const today = useToday();
-  const c = useThemeColors();
-  const burnt = useBurnt();
-  const wash = useWash();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const still = useReduceMotion();
   const account = useAccount();
   const { width: winWidth } = useWindowDimensions();
   const pageWidth = Math.max(300, winWidth);
+  const onboardingVars = useMemo(() => vars(tokenVars(onboardingTokens)), []);
 
   const [index, setIndex] = useState(0);
   const [storyProgress, setStoryProgress] = useState<StoryProgress>(INITIAL_STORY_PROGRESS);
   const [demoFilter, setDemoFilter] = useState<StoryFilter>("all");
 
-  // Slide 9 ("Make it yours") real setup state
+  // Last page ("Make it yours") real setup state
   const [name, setName] = useState(p.id === "me" ? p.prefs.name : "");
   const [goal, setGoal] = useState(p.id === "me" ? (p.goals.find((g) => g.status === "active")?.title ?? "") : "");
   const [availableMinutes, setAvailableMinutes] = useState(
@@ -105,9 +114,12 @@ export default function Onboarding() {
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [swappedHistory, setSwappedHistory] = useState<string[]>([]);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [nameFocused, setNameFocused] = useState(false);
 
   const personalizeScrollRef = useRef<ScrollView>(null);
   const revealAnchorY = useRef(0);
+  const nameSectionY = useRef(0);
 
   const translateX = useSharedValue(0);
   const dragStartX = useSharedValue(0);
@@ -117,13 +129,29 @@ export default function Onboarding() {
   const unlockedSV = useSharedValue(false);
 
   const allActivities = useMemo(() => (p.id === "me" ? activitiesOf(p) : library), [p]);
-  const { steps: sampleSteps, swapCandidate } = useMemo(
-    () => getStorySampleActivities(allActivities),
-    [allActivities],
+  const { preset: activePreset, steps: sampleSteps, swapCandidate } = useMemo(
+    () => getStorySampleActivities(allActivities, storyProgress.selectedGoalId),
+    [allActivities, storyProgress.selectedGoalId],
   );
 
   useEffect(() => {
     beginOnboarding();
+  }, []);
+
+  // Track software keyboard visibility so the floating dock hides while typing on Page 9.
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setKeyboardOpen(true);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardOpen(false);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
   }, []);
 
   // Preserve saved user fields if onboarding is reopened after setup.
@@ -147,20 +175,17 @@ export default function Onboarding() {
   const unlocked = isStorySlideUnlocked(index, storyProgress);
   const isFinal = index === LAST_INDEX;
 
-  // Keep gesture worklet inputs fresh without re-reading stale closures.
+  // Keep gesture worklet inputs fresh without reading stale closures.
   useEffect(() => {
     indexSV.value = index;
     pageWidthSV.value = pageWidth;
     unlockedSV.value = unlocked;
   }, [index, indexSV, pageWidth, pageWidthSV, unlocked, unlockedSV]);
 
-  const goTo = useCallback(
-    (nextIndex: number) => {
-      const clamped = Math.max(0, Math.min(LAST_INDEX, nextIndex));
-      setIndex(clamped);
-    },
-    [],
-  );
+  const goTo = useCallback((nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(LAST_INDEX, nextIndex));
+    setIndex(clamped);
+  }, []);
 
   const nudgeLocked = useCallback(() => {
     hapticSelect();
@@ -225,7 +250,20 @@ export default function Onboarding() {
     setStoryProgress((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // Horizontal swipe gesture: back swipe is always smooth; forward swipe rubber-bands while locked.
+  const handleSelectGoal = useCallback((id: StoryGoalId) => {
+    setStoryProgress((prev) => ({ ...prev, selectedGoalId: id, splitDone: false, demoSwapped: false, demoCheckedId: null }));
+    setGoal((current) => {
+      const trimmed = current.trim();
+      const isPresetText =
+        trimmed === getGoalPreset(null).goalText || GOAL_PRESETS.some((preset) => preset.goalText === trimmed);
+      // Pre-fill or switch the last page's goal input only if the user hasn't typed a custom one.
+      if (!trimmed || isPresetText) {
+        return getGoalPreset(id).goalText;
+      }
+      return current;
+    });
+  }, []);
+
   const pan = usePanGesture({
     activeOffsetX: [-18, 18],
     failOffsetY: [-14, 14],
@@ -277,7 +315,6 @@ export default function Onboarding() {
     transform: [{ translateX: translateX.value + nudgeX.value }],
   }));
 
-  // Slide 9: Build real first day using existing rule engine & preserve existing user data.
   const revealFirstDay = useCallback(() => {
     const trimmed = goal.trim();
     if (!trimmed) {
@@ -286,13 +323,17 @@ export default function Onboarding() {
       return;
     }
     setGoalError("");
+    Keyboard.dismiss();
     hapticSuccess();
     applySimpleOnboarding({ name, goal: trimmed, dailyMinutes: availableMinutes });
     setSwappedHistory([]);
     setPlanRevealed(true);
     setTimeout(() => {
       if (revealAnchorY.current > 0) {
-        personalizeScrollRef.current?.scrollTo({ y: Math.max(0, revealAnchorY.current - 16), animated: !still });
+        personalizeScrollRef.current?.scrollTo({
+          y: Math.max(0, revealAnchorY.current - 20),
+          animated: !still,
+        });
       }
     }, 120);
   }, [availableMinutes, goal, name, still]);
@@ -344,9 +385,30 @@ export default function Onboarding() {
   if (p.id !== "me") return <View className="flex-1 bg-background" />;
 
   const topPad = insets.top + 8 + 44 + 12;
-  const bottomPad = insets.bottom + 120;
+  const dockClearance = insets.bottom + 124;
+  // KeyboardAvoidingView already shrinks the viewport above the keyboard, so only keep gentle bottom breathing room while typing.
+  const lastPageBottom = keyboardOpen ? 36 : dockClearance;
   const currentMeta = STORY_SLIDES[index];
   const focusName = p.prefs.primary ? domainOf(p, p.prefs.primary).short : "Growth";
+
+  const scrollNameIntoView = () => {
+    setNameFocused(true);
+    setTimeout(() => {
+      personalizeScrollRef.current?.scrollTo({
+        y: Math.max(0, nameSectionY.current - 12),
+        animated: !still,
+      });
+    }, 180);
+  };
+
+  const dockHint =
+    index === 0
+      ? unlocked
+        ? "Choose one or tap Next"
+        : "Just watch, no need to tap"
+      : unlocked
+        ? `${index + 1} of ${STORY_SLIDES.length} · Ready`
+        : currentMeta.hint;
 
   const personalizeSlide = (
     <ScrollView
@@ -358,33 +420,70 @@ export default function Onboarding() {
         {
           paddingHorizontal: 20,
           paddingTop: topPad,
-          paddingBottom: bottomPad,
+          paddingBottom: lastPageBottom,
           gap: 18,
         },
       ]}
     >
       <View style={{ gap: 6 }}>
         <View className="flex-row items-center" style={{ gap: 8 }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
-          <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#FFB37A" }} />
+          <T size={12} weight="700" style={{ letterSpacing: 1.6, color: ONBOARDING_BURNT }}>
             MAKE IT YOURS
           </T>
         </View>
-        <T size={32} display style={{ color: burnt, letterSpacing: -0.6 }} accessibilityRole="header">
+        <T
+          size={32}
+          display
+          accessibilityRole="header"
+          style={{
+            color: "#FFFBF7",
+            letterSpacing: -0.6,
+            textShadowColor: "rgba(0,0,0,0.38)",
+            textShadowOffset: { width: 0, height: 2 },
+            textShadowRadius: 8,
+          }}
+        >
           Build your real first day.
         </T>
-        <T size={16} tone="muted">
-          Three quick details. Suggestions follow simple rules, not an AI model, and existing progress stays safe.
+        <T size={16} style={{ color: "rgba(255, 245, 234, 0.90)" }}>
+          Suggestions follow simple rules, not an AI model, and any existing progress stays safe.
         </T>
       </View>
 
-      <View className="rounded-card bg-card p-inset" style={{ gap: 20, borderWidth: 1, borderColor: c.border }}>
-        <Field
-          label="Your name (optional)"
-          value={name}
-          onChangeText={setName}
-          placeholder="What should we call you?"
-        />
+      <DarkCard strong style={{ gap: 20 }}>
+        {/* Name input with crisp white border, kept fully visible above keyboard and dock */}
+        <View
+          onLayout={(e) => {
+            nameSectionY.current = e.nativeEvent.layout.y;
+          }}
+          style={{ gap: 8 }}
+        >
+          <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
+            Your name (optional)
+          </T>
+          <TextInput
+            accessibilityLabel="What should we call you?"
+            value={name}
+            onChangeText={setName}
+            placeholder="What should we call you?"
+            placeholderTextColor="rgba(255, 240, 224, 0.65)"
+            returnKeyType="next"
+            onFocus={scrollNameIntoView}
+            onBlur={() => setNameFocused(false)}
+            style={{
+              minHeight: 54,
+              borderRadius: 14,
+              paddingHorizontal: 16,
+              paddingVertical: 14,
+              fontSize: 17,
+              color: "#FFFFFF",
+              backgroundColor: "rgba(18, 11, 12, 0.90)",
+              borderWidth: nameFocused ? 2 : 1.5,
+              borderColor: "#FFFFFF",
+            }}
+          />
+        </View>
 
         <View style={{ gap: 6 }}>
           <Field
@@ -423,7 +522,7 @@ export default function Onboarding() {
           label={planRevealed ? "Update my first day" : "See my first day"}
           onPress={revealFirstDay}
         />
-      </View>
+      </DarkCard>
 
       {planRevealed ? (
         <View
@@ -439,23 +538,23 @@ export default function Onboarding() {
             align="left"
           />
 
-          <View className="rounded-card bg-card p-inset" style={{ gap: 6, borderWidth: 1, borderColor: c.primary }}>
-            <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.4 }}>
+          <DarkCard highlighted strong style={{ gap: 6 }}>
+            <T size={12} weight="700" style={{ letterSpacing: 1.4, color: "#FFB37A" }}>
               YOUR NEXT CHAPTER
             </T>
-            <T size={22} display>
+            <T size={22} display style={{ color: "#FFFBF7" }}>
               {goal.trim()}
             </T>
-            <T size={14} tone="muted">
+            <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
               Starting with {focusName} · {minutesText(firstDay.total)} of {minutesText(availableMinutes)} planned
             </T>
-          </View>
+          </DarkCard>
 
-          <View className="rounded-card bg-card px-inset py-stack" style={{ borderWidth: 1, borderColor: c.border }}>
+          <DarkCard strong style={{ paddingVertical: 6, paddingHorizontal: 14 }}>
             {firstDay.items.length ? (
               firstDay.items.map((a, i) => (
                 <View key={a.id}>
-                  {i > 0 ? <View className="h-hairline bg-border" /> : null}
+                  {i > 0 ? <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.10)" }} /> : null}
                   <QuestRow
                     activity={a}
                     strong={i === 0}
@@ -467,38 +566,46 @@ export default function Onboarding() {
               ))
             ) : (
               <View style={{ paddingVertical: 14 }}>
-                <T tone="muted">No activity matched that time budget yet. Try raising your minutes above.</T>
+                <T style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+                  No activity matched that time budget yet. Try raising your minutes above.
+                </T>
               </View>
             )}
-          </View>
+          </DarkCard>
         </View>
       ) : null}
 
-      <View className="rounded-card bg-card p-inset" style={{ gap: 12, borderWidth: 1, borderColor: c.border }}>
+      {/* Optional sign-in lives strictly on the last page, never on Page 1 */}
+      <DarkCard strong style={{ gap: 12 }}>
         {account.status === "signedIn" ? (
           <>
-            <T size={18} display style={{ color: burnt }}>
+            <T size={18} display style={{ color: ONBOARDING_BURNT }}>
               Signed in
             </T>
-            <T size={15} tone="muted">
+            <T size={15} style={{ color: "rgba(255, 240, 224, 0.82)" }}>
               {account.email || "Your account"}
             </T>
           </>
         ) : (
           <>
-            <T size={18} display style={{ color: burnt }}>
+            <T size={18} display style={{ color: ONBOARDING_BURNT }}>
               Sign in, if you like
             </T>
-            <T size={14} tone="muted">
+            <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
               Optional. Your plan and progress stay on this phone either way.
             </T>
             <GoogleButton onPress={google} disabled={authBusy} />
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push("/sign-in")}
-              className="min-h-[48px] items-center justify-center rounded-control bg-secondary px-inset active:opacity-70"
+              className="min-h-[48px] items-center justify-center rounded-control px-inset active:opacity-75"
+              style={{
+                backgroundColor: "rgba(255,255,255,0.10)",
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.20)",
+              }}
             >
-              <T size={15} weight="600">
+              <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
                 Continue with email
               </T>
             </Pressable>
@@ -512,174 +619,130 @@ export default function Onboarding() {
               onPress={planRevealed ? enterToday : leave}
               className="min-h-[44px] items-center justify-center active:opacity-60"
             >
-              <T size={15} tone="primary" weight="600">
+              <T size={15} weight="600" style={{ color: ONBOARDING_BURNT }}>
                 Skip for now
               </T>
             </Pressable>
           </>
         )}
-      </View>
+      </DarkCard>
     </ScrollView>
   );
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.background }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <Wash />
-
-      <GestureDetector gesture={pan}>
-        <View style={{ flex: 1, overflow: "hidden" }}>
-          <Animated.View
-            style={[
-              {
-                flex: 1,
-                flexDirection: "row",
-                width: pageWidth * STORY_SLIDES.length,
-              },
-              trackStyle,
-            ]}
-          >
-            {STORY_SLIDES.map((meta, i) => (
-              <View key={meta.id} style={{ width: pageWidth, flex: 1 }}>
-                {i === LAST_INDEX
-                  ? personalizeSlide
-                  : renderStorySlide({
-                      index: i,
-                      active: i === index,
-                      top: topPad,
-                      bottom: bottomPad,
-                      profile: p,
-                      all: allActivities,
-                      today,
-                      sampleSteps,
-                      swapCandidate: swapCandidate ?? sampleSteps[0],
-                      progress: storyProgress,
-                      filter: demoFilter,
-                      onAction: updateStory,
-                      onFilterChange: setDemoFilter,
-                    })}
-              </View>
-            ))}
-          </Animated.View>
-        </View>
-      </GestureDetector>
-
-      {/* Top progress header */}
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          paddingTop: insets.top + 8,
-          paddingHorizontal: 20,
-          paddingBottom: 12,
-        }}
-      >
-        <LinearGradient
-          colors={[wash.colors[0], wash.colors[0], `${wash.colors[0]}00`]}
-          locations={[0, 0.7, 1]}
-          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" }}
-        />
-        <View style={[readable, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }]}>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel={`Step ${index + 1} of ${STORY_SLIDES.length}`}
-            accessibilityValue={{ min: 1, max: STORY_SLIDES.length, now: index + 1 }}
-            style={{ flex: 1, flexDirection: "row", gap: 4 }}
-          >
-            {STORY_SLIDES.map((s, i) => (
-              <View
-                key={s.id}
-                style={{
-                  flex: 1,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: i <= index ? burnt : c.secondary,
-                }}
-              />
-            ))}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleHeaderSkip}
-            hitSlop={8}
-            style={{ flexShrink: 0 }}
-            className="min-h-[44px] justify-center active:opacity-60"
-          >
-            <T size={15} tone="primary" weight="600">
-              {state.onboarded ? "Close" : isFinal ? "Look around first" : "Skip"}
-            </T>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Bottom floating Glass bar */}
-      <View
-        pointerEvents="box-none"
-        style={{
-          position: "absolute",
-          left: 12,
-          right: 12,
-          bottom: insets.bottom + 12,
-          alignItems: "center",
-        }}
-      >
-        <Glass
-          style={[
-            readable,
-            {
-              borderRadius: 28,
-              padding: 8,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-            },
-          ]}
+    <ThemeOverrideProvider colors={onboardingTokens} scheme="dark" burntColor={ONBOARDING_BURNT}>
+      <View style={[{ flex: 1, backgroundColor: "#120B0C" }, onboardingVars]}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          {index > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              onPress={goBack}
-              className="min-h-[52px] justify-center px-3 active:opacity-60"
-            >
-              <T weight="600">Back</T>
-            </Pressable>
-          ) : null}
+          <OnboardingBackdrop />
 
-          {!isFinal ? (
-            <>
-              <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 4 }}>
-                <T size={13} tone="muted" numberOfLines={2}>
-                  {unlocked ? `${index + 1} of ${STORY_SLIDES.length} · Ready` : currentMeta.hint}
-                </T>
+          <GestureDetector gesture={pan}>
+            <View style={{ flex: 1, overflow: "hidden" }}>
+              <Animated.View
+                style={[
+                  {
+                    flex: 1,
+                    flexDirection: "row",
+                    width: pageWidth * STORY_SLIDES.length,
+                  },
+                  trackStyle,
+                ]}
+              >
+                {STORY_SLIDES.map((meta, i) => (
+                  <View key={meta.id} style={{ width: pageWidth, flex: 1 }}>
+                    {i === LAST_INDEX
+                      ? personalizeSlide
+                      : renderStorySlide({
+                          index: i,
+                          active: i === index,
+                          top: topPad,
+                          bottom: dockClearance,
+                          profile: p,
+                          all: allActivities,
+                          today,
+                          preset: activePreset,
+                          sampleSteps,
+                          swapCandidate: swapCandidate ?? sampleSteps[0],
+                          progress: storyProgress,
+                          filter: demoFilter,
+                          onAction: updateStory,
+                          onFilterChange: setDemoFilter,
+                          onSelectGoal: handleSelectGoal,
+                        })}
+                  </View>
+                ))}
+              </Animated.View>
+            </View>
+          </GestureDetector>
+
+          {/* Top progress header */}
+          <View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              paddingTop: insets.top + 8,
+              paddingHorizontal: 20,
+              paddingBottom: 14,
+            }}
+          >
+            <LinearGradient
+              colors={[ONBOARDING_GRADIENT_COLORS[0], `${ONBOARDING_GRADIENT_COLORS[0]}CC`, `${ONBOARDING_GRADIENT_COLORS[0]}00`]}
+              locations={[0, 0.65, 1]}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" }}
+            />
+            <View style={[readable, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }]}>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel={`Step ${index + 1} of ${STORY_SLIDES.length}`}
+                accessibilityValue={{ min: 1, max: STORY_SLIDES.length, now: index + 1 }}
+                style={{ flex: 1, flexDirection: "row", gap: 5 }}
+              >
+                {STORY_SLIDES.map((s, i) => (
+                  <View
+                    key={s.id}
+                    style={{
+                      flex: 1,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor:
+                        i <= index ? "#FFE0C2" : "rgba(255, 255, 255, 0.24)",
+                    }}
+                  />
+                ))}
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !unlocked }}
-                onPress={goNext}
-                className={`min-h-[52px] min-w-[92px] items-center justify-center rounded-control px-4 active:opacity-80 ${
-                  unlocked ? "bg-primary" : "bg-secondary"
-                }`}
+                onPress={handleHeaderSkip}
+                hitSlop={8}
+                style={{ flexShrink: 0 }}
+                className="min-h-[44px] justify-center active:opacity-60"
               >
-                <T weight="600" tone={unlocked ? "onPrimary" : "muted"}>
-                  Next
+                <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
+                  {state.onboarded ? "Close" : isFinal ? "Look around first" : "Skip"}
                 </T>
               </Pressable>
-            </>
-          ) : (
-            <View style={{ flex: 1 }}>
-              <PrimaryButton
-                label={planRevealed ? "Open my Today" : "See my first day"}
-                onPress={planRevealed ? enterToday : revealFirstDay}
-              />
             </View>
-          )}
-        </Glass>
+          </View>
+
+          {/* Hide floating dock only while software keyboard is open on the final form so inputs stay unobstructed */}
+          {!(isFinal && keyboardOpen) ? (
+            <SoftGlassDock
+              bottomInset={insets.bottom}
+              showBack={index > 0}
+              onBack={goBack}
+              isFinal={isFinal}
+              unlocked={isFinal ? true : unlocked}
+              hint={dockHint}
+              nextLabel={isFinal ? (planRevealed ? "Open my Today" : "See my first day") : "Next"}
+              onNext={isFinal ? (planRevealed ? enterToday : revealFirstDay) : goNext}
+            />
+          ) : null}
+        </KeyboardAvoidingView>
       </View>
-    </KeyboardAvoidingView>
+    </ThemeOverrideProvider>
   );
 }

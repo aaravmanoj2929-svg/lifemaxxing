@@ -177,6 +177,9 @@ export function HandDrawnArrow({
         style={{
           color: tone === "muted" ? c.mutedForeground : tone === "default" ? c.foreground : burnt,
           textAlign: align === "center" ? "center" : isRightText ? "right" : "left",
+          textShadowColor: "rgba(0,0,0,0.45)",
+          textShadowOffset: { width: 0, height: 1 },
+          textShadowRadius: 4,
         }}
       >
         {label}

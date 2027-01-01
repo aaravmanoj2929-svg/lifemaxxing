@@ -21,7 +21,7 @@ export function Wash({ offset, behind }: { offset?: SharedValue<number>; behind?
   });
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }, behind ? { zIndex: -1 } : null]}>
-      <LinearGradient colors={wash.colors} locations={[0, 0.42, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={wash.colors as [string, string, ...string[]]} locations={wash.locations as [number, number, ...number[]]} style={StyleSheet.absoluteFill} />
       {wash.flat ? null : (
         <Animated.View style={[StyleSheet.absoluteFill, drift]}>
           <LinearGradient

@@ -11,6 +11,7 @@ import { useAccount } from "@/lib/auth";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { sampleOrder } from "@/lib/samples";
+import { clearAllRuns } from "@/lib/runs-store";
 import { domainOf, eraseMine, resetExamples, resetMyProgress, switchProfile, useAppState } from "@/lib/store";
 import { archetypes, themes } from "@/lib/themes";
 import { minutesText } from "@/lib/words";
@@ -116,9 +117,13 @@ export default function ProfileTab() {
                 label={confirm === "erase" ? "Erase" : "Clear"}
                 onPress={() => {
                   if (confirm === "erase") {
+                    clearAllRuns();
                     eraseMine();
                     router.replace("/onboarding");
-                  } else resetMyProgress();
+                  } else {
+                    clearAllRuns();
+                    resetMyProgress();
+                  }
                   setConfirm(null);
                 }}
               />

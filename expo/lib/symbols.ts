@@ -178,6 +178,7 @@ const material: Partial<Record<string, AndroidSymbol>> = {
   "scissors": "content_cut",
   "hammer": "build",
   "wrench": "build",
+  "wrench.and.screwdriver": "build",
   "graduationcap": "school",
   "briefcase": "work",
   "tv": "tv",

@@ -107,6 +107,9 @@ export type Goal = {
   status: "active" | "paused";
 };
 
+export type CompletionSourceKind = "run" | "study" | "wind-down" | "reset" | "project";
+export type CompletionSource = { kind: CompletionSourceKind; id: string };
+
 export type Completion = {
   id: string;
   activityId: string;
@@ -117,6 +120,7 @@ export type Completion = {
   date: string;
   at: number;
   reflection?: string;
+  source?: CompletionSource;
 };
 
 export type HealthLog = {
@@ -127,6 +131,87 @@ export type HealthLog = {
   date: string;
   note?: string;
   at: number;
+  sourceId?: string;
+};
+
+export type TopicConfidence = "not_yet" | "shaky" | "confident";
+export type ExamTopic = {
+  id: string;
+  title: string;
+  confidence: TopicConfidence;
+};
+export type Exam = {
+  id: string;
+  subject: string;
+  /** Local date key YYYY-MM-DD */
+  date: string;
+  topics: ExamTopic[];
+};
+
+export type WindDownItem = {
+  id: string;
+  label: string;
+  done: boolean;
+};
+
+export type SleepEntry = {
+  id: string;
+  /** HH:mm 24-hour local bedtime */
+  bedtime: string;
+  /** HH:mm 24-hour local wake time */
+  wakeTime: string;
+  /** Wake-up local date key YYYY-MM-DD */
+  date: string;
+  minutes: number;
+  note?: string;
+  at: number;
+};
+
+export type ToolTimerState = {
+  id: string;
+  kind: "study" | "wind-down" | "reset" | "project";
+  label: string;
+  phase: "focus" | "break" | "single";
+  durationMs: number;
+  /** Epoch ms when currently running segment started; null when paused. */
+  startedAt: number | null;
+  /** Milliseconds remaining at startedAt (or right now when paused). */
+  remainingMs: number;
+  running: boolean;
+  workMinutes?: number;
+  breakMinutes?: number;
+  meta?: Record<string, string>;
+};
+
+export type SpendingEntry = {
+  id: string;
+  /** Stored strictly as integer cents to avoid floating-point drift. */
+  amountCents: number;
+  category: string;
+  /** Local date key YYYY-MM-DD */
+  date: string;
+  note?: string;
+  at: number;
+};
+
+export type SavingsGoal = {
+  name: string;
+  targetCents: number;
+  savedCents: number;
+};
+
+export type ResetReflection = {
+  id: string;
+  text: string;
+  date: string;
+  minutes: number;
+  at: number;
+};
+
+export type ProjectChecklistItem = {
+  id: string;
+  label: string;
+  done: boolean;
 };
 
 export type Review = {
@@ -169,6 +254,16 @@ export type Profile = {
   healthLogs: HealthLog[];
   returnDismissedOn?: string;
   session: { activityId: string; startedAt: number } | null;
+  exams?: Exam[];
+  windDownChecklist?: WindDownItem[];
+  sleepEntries?: SleepEntry[];
+  windDownReminderTime?: string;
+  windDownReminderId?: string;
+  toolTimer?: ToolTimerState | null;
+  spendingEntries?: SpendingEntry[];
+  savingsGoal?: SavingsGoal | null;
+  resetReflections?: ResetReflection[];
+  projectChecklists?: Record<string, ProjectChecklistItem[]>;
 };
 
 export type AppState = { onboarded: boolean; activeId: string; profiles: Record<string, Profile> };

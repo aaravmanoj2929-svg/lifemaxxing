@@ -7,9 +7,31 @@ import { library } from "./activities";
 import { getDomain } from "./domains";
 import { buildPlan, dayKey, findSwapCandidate, inferDomainsFromGoal, milestones, xpFor, type Milestone } from "./engine";
 import { ctxFor, defaultModules, defaultPrefs, emptyProfile, makeSamples } from "./samples";
-import type { Activity, AppState, Completion, Goal, HealthLog, Prefs, Profile, Review } from "./types";
+import { DEFAULT_WIND_DOWN_CHECKLIST } from "./sleep";
+import type {
+  Activity,
+  AppState,
+  Completion,
+  CompletionSource,
+  CompletionSourceKind,
+  Exam,
+  Goal,
+  HealthLog,
+  Prefs,
+  Profile,
+  ProjectChecklistItem,
+  ResetReflection,
+  Review,
+  SavingsGoal,
+  SleepEntry,
+  SpendingEntry,
+  ToolTimerState,
+  TopicConfidence,
+  WindDownItem,
+} from "./types";
 
 const KEY = "lifemaxxing.state.v1";
+const RUNS_KEY = "lifemaxxing.runs.v1";
 
 let state: AppState = { onboarded: false, activeId: "scholar", profiles: makeSamples() };
 let ready = false;
@@ -43,6 +65,16 @@ AsyncStorage.getItem(KEY)
           p.prefs.weekendMinutes ??= p.prefs.dailyMinutes;
           p.prefs.taskStyle ??= "timed";
           p.prefs.showAllActivities ??= false;
+          // Phase 4 optional tool records load safely for pre-existing profiles.
+          p.exams ??= [];
+          p.windDownChecklist ??= DEFAULT_WIND_DOWN_CHECKLIST.map((item) => ({ ...item }));
+          p.sleepEntries ??= [];
+          p.toolTimer ??= null;
+          // Phase 5 optional tool records load safely for pre-existing profiles.
+          p.spendingEntries ??= [];
+          p.savingsGoal ??= null;
+          p.resetReflections ??= [];
+          p.projectChecklists ??= {};
         }
         state = saved;
       }
@@ -249,6 +281,187 @@ export function logFocusBlock(minutes: number) {
   });
 }
 
+/** Creates a completion linked to a tool record at most once (never counts twice). */
+export function recordLinkedCompletion(input: {
+  source: CompletionSource;
+  activityId: string;
+  title: string;
+  domain: string;
+  minutes: number;
+  effort?: 1 | 2 | 3;
+  date?: string;
+  reflection?: string;
+}): Completion | undefined {
+  let created: Completion | undefined;
+  update((p) => {
+    const existing = p.completions.find(
+      (c) => c.source?.kind === input.source.kind && c.source?.id === input.source.id,
+    );
+    if (existing) {
+      created = existing;
+      return p;
+    }
+    const mins = Math.max(1, Math.round(input.minutes));
+    const completion: Completion = {
+      id: newId(),
+      activityId: input.activityId,
+      title: input.title,
+      domain: input.domain,
+      minutes: mins,
+      xp: xpFor(mins, input.effort ?? 2),
+      date: input.date ?? today(),
+      at: Date.now(),
+      reflection: input.reflection?.trim() || undefined,
+      source: input.source,
+    };
+    created = completion;
+    return { ...p, completions: [...p.completions, completion] };
+  });
+  return created;
+}
+
+/** Removes any completion (and matching health log) linked to a deleted source record. */
+export function removeCompletionBySource(kind: CompletionSourceKind, sourceId: string) {
+  update((p) => ({
+    ...p,
+    completions: p.completions.filter((c) => !(c.source?.kind === kind && c.source?.id === sourceId)),
+    healthLogs: (p.healthLogs ?? []).filter((h) => h.sourceId !== sourceId),
+  }));
+}
+
+export function saveExam(exam: Exam) {
+  update((p) => {
+    const current = p.exams ?? [];
+    const exists = current.some((e) => e.id === exam.id);
+    return {
+      ...p,
+      exams: exists ? current.map((e) => (e.id === exam.id ? exam : e)) : [...current, exam],
+    };
+  });
+}
+
+export function deleteExam(examId: string) {
+  update((p) => ({ ...p, exams: (p.exams ?? []).filter((e) => e.id !== examId) }));
+}
+
+export function setTopicConfidence(examId: string, topicId: string, confidence: TopicConfidence) {
+  update((p) => ({
+    ...p,
+    exams: (p.exams ?? []).map((e) =>
+      e.id === examId
+        ? { ...e, topics: e.topics.map((t) => (t.id === topicId ? { ...t, confidence } : t)) }
+        : e,
+    ),
+  }));
+}
+
+export function setWindDownChecklist(items: WindDownItem[]) {
+  update((p) => ({ ...p, windDownChecklist: items }));
+}
+
+export function toggleWindDownItem(id: string) {
+  update((p) => {
+    const base = p.windDownChecklist ?? DEFAULT_WIND_DOWN_CHECKLIST.map((x) => ({ ...x }));
+    return { ...p, windDownChecklist: base.map((item) => (item.id === id ? { ...item, done: !item.done } : item)) };
+  });
+}
+
+export function resetWindDownChecklist() {
+  update((p) => {
+    const base = p.windDownChecklist ?? DEFAULT_WIND_DOWN_CHECKLIST.map((x) => ({ ...x }));
+    return { ...p, windDownChecklist: base.map((item) => ({ ...item, done: false })) };
+  });
+}
+
+export function addSleepEntry(entry: Omit<SleepEntry, "id" | "at">): SleepEntry {
+  const created: SleepEntry = { ...entry, id: newId(), at: Date.now() };
+  update((p) => ({
+    ...p,
+    sleepEntries: [created, ...(p.sleepEntries ?? [])],
+    healthLogs: [
+      ...(p.healthLogs ?? []),
+      {
+        id: newId(),
+        kind: "sleep",
+        minutes: created.minutes,
+        date: created.date,
+        note: created.note,
+        at: created.at,
+        sourceId: created.id,
+      },
+    ],
+  }));
+  return created;
+}
+
+export function deleteSleepEntry(id: string) {
+  update((p) => ({
+    ...p,
+    sleepEntries: (p.sleepEntries ?? []).filter((x) => x.id !== id),
+    healthLogs: (p.healthLogs ?? []).filter((h) => h.sourceId !== id),
+  }));
+}
+
+export function setWindDownReminder(time: string | undefined, notificationId: string | undefined) {
+  update((p) => ({
+    ...p,
+    windDownReminderTime: time,
+    windDownReminderId: notificationId,
+  }));
+}
+
+export function setToolTimer(timer: ToolTimerState | null) {
+  update((p) => ({ ...p, toolTimer: timer }));
+}
+
+export function addSpendingEntry(input: Omit<SpendingEntry, "id" | "at">): SpendingEntry {
+  const created: SpendingEntry = { ...input, id: newId(), at: Date.now() };
+  update((p) => ({ ...p, spendingEntries: [created, ...(p.spendingEntries ?? [])] }));
+  return created;
+}
+
+export function deleteSpendingEntry(id: string) {
+  update((p) => ({ ...p, spendingEntries: (p.spendingEntries ?? []).filter((e) => e.id !== id) }));
+}
+
+export function saveSavingsGoal(goal: SavingsGoal) {
+  update((p) => ({ ...p, savingsGoal: goal }));
+}
+
+export function clearSavingsGoal() {
+  update((p) => ({ ...p, savingsGoal: null }));
+}
+
+export function addResetReflection(input: { text: string; minutes: number; date?: string }): ResetReflection {
+  const created: ResetReflection = {
+    id: newId(),
+    text: input.text.trim(),
+    minutes: input.minutes,
+    date: input.date ?? today(),
+    at: Date.now(),
+  };
+  update((p) => ({ ...p, resetReflections: [created, ...(p.resetReflections ?? [])] }));
+  return created;
+}
+
+export function deleteResetReflection(id: string) {
+  update((p) => ({ ...p, resetReflections: (p.resetReflections ?? []).filter((r) => r.id !== id) }));
+}
+
+export function setProjectChecklist(goalId: string, items: ProjectChecklistItem[]) {
+  update((p) => ({
+    ...p,
+    projectChecklists: { ...(p.projectChecklists ?? {}), [goalId]: items },
+  }));
+}
+
+export function updateGoalNextAction(goalId: string, nextAction: string) {
+  update((p) => ({
+    ...p,
+    goals: p.goals.map((g) => (g.id === goalId ? { ...g, nextAction: nextAction.trim() } : g)),
+  }));
+}
+
 export function addCustomActivity(input: { title: string; domain: string; minutes: number; effort: 1 | 2 | 3 }): Activity {
   const a: Activity = {
     id: `my-${newId()}`,
@@ -409,12 +622,33 @@ export function resetExamples() {
   commit({ ...state, profiles: { ...fresh, ...(state.profiles.me ? { me: state.profiles.me } : {}) } });
 }
 
-/** Removes the person's own profile and everything in it. */
+/** Removes the person's own profile and everything in it, including saved GPS runs. */
 export function eraseMine() {
   const { me: _gone, ...rest } = state.profiles;
   commit({ onboarded: false, activeId: "scholar", profiles: rest });
+  AsyncStorage.removeItem(RUNS_KEY).catch(() => {});
 }
 
 export function resetMyProgress() {
-  update((p) => replanned({ ...p, completions: [], plan: {}, manual: {}, lighter: {}, reviews: [], stamps: [], healthLogs: [], session: null }));
+  update((p) =>
+    replanned({
+      ...p,
+      completions: [],
+      plan: {},
+      manual: {},
+      lighter: {},
+      reviews: [],
+      stamps: [],
+      healthLogs: [],
+      session: null,
+      sleepEntries: [],
+      toolTimer: null,
+      resetReflections: [],
+      spendingEntries: [],
+      savingsGoal: null,
+      exams: [],
+      projectChecklists: {},
+    }),
+  );
+  AsyncStorage.removeItem(RUNS_KEY).catch(() => {});
 }

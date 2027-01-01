@@ -1,13 +1,11 @@
 import * as Haptics from "expo-haptics";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
@@ -24,18 +22,22 @@ import {
   buildSampleWeekStats,
   filterStoryExplore,
   formatDemoClock,
-  SAMPLE_GOAL_TITLE,
-  SAMPLE_TASK_TITLE,
+  GOAL_PRESETS,
+  type GoalPreset,
+  PAGE1_EXPLANATION,
   STORY_FILTERS,
   type StoryFilter,
+  type StoryGoalId,
   type StoryProgress,
+  TYPEWRITER_GOALS,
 } from "@/lib/onboarding-story";
 import { domainOf } from "@/lib/store";
-import { useBurnt, useThemeColors } from "@/lib/theme";
+import { ONBOARDING_BURNT, useThemeColors } from "@/lib/theme";
 import type { Activity, Profile } from "@/lib/types";
 import { minutesText } from "@/lib/words";
 
 import { HandDrawnArrow, StoryBurst } from "./HandDrawnArrow";
+import { BlinkingCursor, DarkCard, PressScale, WordByWordText } from "./StoryPrimitives";
 
 const softTap = () => {
   if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
@@ -59,8 +61,6 @@ function SlideShell({
   subtitle: string;
   children: React.ReactNode;
 }) {
-  const c = useThemeColors();
-  const burnt = useBurnt();
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
@@ -78,15 +78,44 @@ function SlideShell({
     >
       <View style={{ gap: 6 }}>
         <View className="flex-row items-center" style={{ gap: 8 }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
-          <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#FFB37A" }} />
+          <T
+            size={12}
+            weight="700"
+            style={{
+              letterSpacing: 1.6,
+              color: ONBOARDING_BURNT,
+              textShadowColor: "rgba(0,0,0,0.4)",
+              textShadowOffset: { width: 0, height: 1 },
+              textShadowRadius: 3,
+            }}
+          >
             {eyebrow}
           </T>
         </View>
-        <T size={32} display style={{ color: burnt, letterSpacing: -0.6 }} accessibilityRole="header">
+        <T
+          size={32}
+          display
+          accessibilityRole="header"
+          style={{
+            color: "#FFFBF7",
+            letterSpacing: -0.6,
+            textShadowColor: "rgba(0,0,0,0.38)",
+            textShadowOffset: { width: 0, height: 2 },
+            textShadowRadius: 8,
+          }}
+        >
           {title}
         </T>
-        <T size={16} tone="muted">
+        <T
+          size={16}
+          style={{
+            color: "rgba(255, 245, 234, 0.90)",
+            textShadowColor: "rgba(0,0,0,0.35)",
+            textShadowOffset: { width: 0, height: 1 },
+            textShadowRadius: 4,
+          }}
+        >
           {subtitle}
         </T>
       </View>
@@ -95,116 +124,213 @@ function SlideShell({
   );
 }
 
-/** Slide 1: Oversized wobbling "Revise for exams" card. */
+/**
+ * Page 1: Starts with "Revise for exams", deletes & types supported real goals automatically
+ * while showing "Just watch, no need to tap". After one cycle, reveals "Now choose one"
+ * and enables tapping. Explanation reveals word by word below the card and above the dock.
+ */
 export function ProblemSlide({
   active,
   top,
   bottom,
-  tapped,
-  onTap,
+  cycleDone,
+  selectedGoalId,
+  onCycleDone,
+  onSelectGoal,
 }: {
   active: boolean;
   top: number;
   bottom: number;
-  tapped: boolean;
-  onTap: () => void;
+  cycleDone: boolean;
+  selectedGoalId: StoryGoalId | null;
+  onCycleDone: () => void;
+  onSelectGoal: (id: StoryGoalId) => void;
 }) {
-  const c = useThemeColors();
   const still = useReduceMotion();
-  const tilt = useSharedValue(0);
-  const shift = useSharedValue(0);
+  const [displayText, setDisplayText] = useState(TYPEWRITER_GOALS[0]);
+  const completedRef = useRef(cycleDone);
+  completedRef.current = cycleDone;
 
+  // One calm automatic typewriter cycle across supported goals, skipped immediately under Reduce Motion.
   useEffect(() => {
-    if (!active || still) {
-      tilt.value = withTiming(0, { duration: 150 });
-      shift.value = withTiming(0, { duration: 150 });
+    if (!active) return;
+    if (cycleDone) return;
+    if (still) {
+      setDisplayText(TYPEWRITER_GOALS[0]);
+      onCycleDone();
       return;
     }
-    tilt.value = withRepeat(
-      withSequence(
-        withTiming(-1.8, { duration: 1200, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1.8, { duration: 1200, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    );
-    shift.value = withRepeat(
-      withSequence(
-        withTiming(-3, { duration: 1400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(3, { duration: 1400, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    );
-  }, [active, shift, still, tilt]);
 
-  const wobble = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${tilt.value}deg` }, { translateX: shift.value }],
-  }));
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let phraseIdx = 0;
+    let charIdx = TYPEWRITER_GOALS[0].length;
+    let deleting = true;
+
+    const tick = () => {
+      if (cancelled || completedRef.current) return;
+      const target = TYPEWRITER_GOALS[phraseIdx];
+
+      if (deleting) {
+        if (charIdx > 0) {
+          charIdx -= 1;
+          setDisplayText(target.slice(0, charIdx));
+          timer = setTimeout(tick, 26);
+        } else {
+          deleting = false;
+          phraseIdx = (phraseIdx + 1) % TYPEWRITER_GOALS.length;
+          charIdx = 0;
+          timer = setTimeout(tick, 180);
+        }
+      } else {
+        const nextPhrase = TYPEWRITER_GOALS[phraseIdx];
+        if (charIdx < nextPhrase.length) {
+          charIdx += 1;
+          setDisplayText(nextPhrase.slice(0, charIdx));
+          timer = setTimeout(tick, 38);
+        } else if (phraseIdx === 0) {
+          // One full cycle finished back on "Revise for exams" — enable choices now.
+          completedRef.current = true;
+          onCycleDone();
+        } else {
+          deleting = true;
+          timer = setTimeout(tick, 760);
+        }
+      }
+    };
+
+    setDisplayText(TYPEWRITER_GOALS[0]);
+    timer = setTimeout(tick, 900);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [active, cycleDone, onCycleDone, still]);
+
+  const activeGoalLabel = selectedGoalId
+    ? GOAL_PRESETS.find((g) => g.id === selectedGoalId)?.goalText ?? displayText
+    : displayText;
 
   return (
     <SlideShell
       top={top}
       bottom={bottom}
-      eyebrow="THE PROBLEM"
-      title="Big goals freeze you."
-      subtitle="Most to-do lists hand you a giant vague task and leave you staring at it."
+      eyebrow="ONE APP, ANY GOAL"
+      title="Start with what matters."
+      subtitle="Whatever you want to change, LifeMaxxing turns it into real steps that fit today."
     >
-      <View style={{ marginTop: 4 }}>
-        <HandDrawnArrow label="Not sure where to start?" direction="down-right" active={active} align="left" />
-
-        <Animated.View style={wobble}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${SAMPLE_TASK_TITLE}. Tap to see how LifeMaxxing starts smaller.`}
-            onPress={() => {
-              softTap();
-              onTap();
-            }}
-            className="rounded-card bg-card p-inset active:opacity-85"
-            style={{
-              borderWidth: 1.5,
-              borderColor: tapped ? c.primary : c.border,
-              paddingVertical: 28,
-              paddingHorizontal: 22,
-              gap: 12,
-              shadowColor: "#000",
-              shadowOpacity: 0.08,
-              shadowRadius: 18,
-              shadowOffset: { width: 0, height: 8 },
-            }}
-          >
+      <View style={{ justifyContent: "space-between", flexGrow: 1, gap: 20 }}>
+        <View style={{ gap: 14 }}>
+          <DarkCard highlighted={cycleDone} strong style={{ paddingVertical: 24, paddingHorizontal: 20, gap: 14 }}>
             <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
-              <T size={12} weight="700" tone="muted" style={{ letterSpacing: 1.4 }}>
-                OVERDUE · VAGUE
+              <T size={12} weight="700" style={{ letterSpacing: 1.5, color: "#FFB37A" }}>
+                {cycleDone ? "NOW CHOOSE ONE" : "JUST WATCH, NO NEED TO TAP"}
               </T>
-              <T size={13} tone="muted" tabular>
-                3+ hours?
-              </T>
+              {cycleDone && selectedGoalId ? (
+                <T size={12} weight="600" style={{ color: ONBOARDING_BURNT }}>
+                  Selected
+                </T>
+              ) : null}
             </View>
-            <T size={30} display>
-              {SAMPLE_TASK_TITLE}
-            </T>
-            <T size={15} tone="muted">
-              Read everything… maybe make notes… finish chapters 1–9…
-            </T>
-            <View className="self-start rounded-full bg-secondary px-3 py-2" style={{ marginTop: 4 }}>
-              <T size={13} weight="600" tone={tapped ? "primary" : "default"}>
-                {tapped ? "Ready — swipe or tap Next" : "Tap this task"}
+
+            <View
+              style={{
+                minHeight: 82,
+                flexDirection: "row",
+                alignItems: "center",
+                borderRadius: 16,
+                backgroundColor: "rgba(255,255,255,0.06)",
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.14)",
+                paddingHorizontal: 16,
+                paddingVertical: 14,
+              }}
+            >
+              <T size={26} display style={{ color: "#FFFBF7", flexShrink: 1 }}>
+                {activeGoalLabel || " "}
               </T>
+              {!selectedGoalId && !cycleDone ? <BlinkingCursor active={active} /> : null}
             </View>
-          </Pressable>
-        </Animated.View>
+
+            <View style={{ gap: 10 }}>
+              <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+                {cycleDone
+                  ? "Pick one to preview real tasks next, or tap Next for a general example."
+                  : "Examples of goals LifeMaxxing already supports:"}
+              </T>
+              <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                {GOAL_PRESETS.map((preset) => {
+                  const selected = selectedGoalId === preset.id;
+                  return (
+                    <PressScale
+                      key={preset.id}
+                      disabled={!cycleDone}
+                      accessibilityLabel={preset.label}
+                      accessibilityState={{ disabled: !cycleDone, selected }}
+                      onPress={() => {
+                        if (!cycleDone) return;
+                        softTap();
+                        onSelectGoal(preset.id as StoryGoalId);
+                      }}
+                    >
+                      <View
+                        style={{
+                          minHeight: 42,
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 999,
+                          justifyContent: "center",
+                          opacity: cycleDone ? 1 : 0.45,
+                          backgroundColor: selected
+                            ? "#F28C38"
+                            : "rgba(255, 255, 255, 0.10)",
+                          borderWidth: 1,
+                          borderColor: selected
+                            ? "#FFE0C2"
+                            : "rgba(255, 255, 255, 0.18)",
+                        }}
+                      >
+                        <T
+                          size={14}
+                          weight={selected ? "700" : "500"}
+                          style={{ color: selected ? "#1A0D0A" : "#FFF7F0" }}
+                        >
+                          {preset.label}
+                        </T>
+                      </View>
+                    </PressScale>
+                  );
+                })}
+              </View>
+            </View>
+          </DarkCard>
+        </View>
+
+        {/* Word-by-word explanation below the card and above the dock */}
+        <View style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 }}>
+          <WordByWordText
+            text={PAGE1_EXPLANATION}
+            active={active}
+            delay={320}
+            stepMs={95}
+            size={18}
+          />
+        </View>
       </View>
     </SlideShell>
   );
 }
 
-/** Slide 2: Tap to match "Revise for exams" to 3 real small activities from the library. */
+/**
+ * Page 2: Real library tasks AND real starter steps for the goal chosen on Page 1
+ * (or a real general example if none was chosen).
+ */
 export function BreakdownSlide({
   active,
   top,
   bottom,
+  preset,
   steps,
   splitDone,
   onSplit,
@@ -212,11 +338,11 @@ export function BreakdownSlide({
   active: boolean;
   top: number;
   bottom: number;
+  preset: GoalPreset;
   steps: Activity[];
   splitDone: boolean;
   onSplit: () => void;
 }) {
-  const c = useThemeColors();
   const still = useReduceMotion();
   const total = planMinutes(steps.map((s) => s.id), steps);
 
@@ -225,34 +351,29 @@ export function BreakdownSlide({
       top={top}
       bottom={bottom}
       eyebrow="SMALL STEPS"
-      title="Start with real wins."
-      subtitle="Instead of pretending to split text magically, LifeMaxxing matches your goal to short, proven activities from its library."
+      title={preset.id === "general" ? "Here is a real example." : "Real tasks, real steps."}
+      subtitle={
+        preset.id === "general"
+          ? "No goal picked yet, so here are three real starter activities and how each one begins."
+          : `Matched directly from the library for "${preset.goalText}" — no fake AI splitting.`
+      }
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Match Revise for exams to three small library activities"
-        onPress={() => {
-          celebrateTap();
-          onSplit();
-        }}
-        className="rounded-card bg-card p-inset active:opacity-85"
-        style={{ borderWidth: 1, borderColor: splitDone ? c.primary : c.border, gap: 6 }}
-      >
+      <DarkCard highlighted={splitDone} strong style={{ gap: 10 }}>
         <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
-          <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.4 }}>
-            YOUR GOAL
+          <T size={12} weight="700" style={{ letterSpacing: 1.4, color: "#FFB37A" }}>
+            {preset.id === "general" ? "GENERAL EXAMPLE" : "YOUR CHOSEN GOAL"}
           </T>
-          <T size={13} tone="muted" tabular>
-            {splitDone ? `${steps.length} matched · ${minutesText(total)}` : "Tap to match"}
+          <T size={13} tabular style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+            {splitDone ? `${steps.length} real tasks · ${minutesText(total)}` : "Ready to reveal"}
           </T>
         </View>
-        <T size={22} display>
-          {SAMPLE_TASK_TITLE}
+        <T size={22} display style={{ color: "#FFFBF7" }}>
+          {preset.goalText}
         </T>
         {!splitDone ? (
-          <View style={{ marginTop: 6 }}>
+          <View style={{ marginTop: 4 }}>
             <PrimaryButton
-              label="Match 3 small activities"
+              label="Show real tasks & steps"
               icon="sparkles"
               onPress={() => {
                 celebrateTap();
@@ -261,7 +382,7 @@ export function BreakdownSlide({
             />
           </View>
         ) : null}
-      </Pressable>
+      </DarkCard>
 
       <HandDrawnArrow
         label="Big task, small steps."
@@ -271,26 +392,23 @@ export function BreakdownSlide({
       />
 
       {splitDone ? (
-        <View className="rounded-card bg-card px-inset py-stack" style={{ borderWidth: 1, borderColor: c.border }}>
+        <View style={{ gap: 12 }}>
           {steps.map((a, i) => (
-            <SplitRow key={a.id} activity={a} index={i} total={steps.length} still={still} />
+            <RealTaskStepCard key={a.id} activity={a} index={i} total={steps.length} still={still} />
           ))}
         </View>
       ) : (
-        <View
-          className="rounded-card border border-dashed bg-secondary/40 p-inset"
-          style={{ borderColor: c.border, paddingVertical: 24, alignItems: "center" }}
-        >
-          <T size={15} tone="muted" style={{ textAlign: "center" }}>
-            Tap above to reveal three real study activities from the library.
+        <DarkCard style={{ paddingVertical: 22, alignItems: "center", borderStyle: "dashed" }}>
+          <T size={15} style={{ color: "rgba(255, 240, 224, 0.76)", textAlign: "center" }}>
+            Tap the button above to reveal real library tasks and concrete starter steps.
           </T>
-        </View>
+        </DarkCard>
       )}
     </SlideShell>
   );
 }
 
-function SplitRow({
+function RealTaskStepCard({
   activity,
   index,
   total,
@@ -302,7 +420,7 @@ function SplitRow({
   still: boolean;
 }) {
   const opacity = useSharedValue(still ? 1 : 0);
-  const y = useSharedValue(still ? 0 : -14);
+  const y = useSharedValue(still ? 0 : 12);
 
   useEffect(() => {
     if (still) {
@@ -310,8 +428,8 @@ function SplitRow({
       y.value = 0;
       return;
     }
-    opacity.value = withDelay(index * 110, withTiming(1, { duration: 240 }));
-    y.value = withDelay(index * 110, withSpring(0, { dampingRatio: 0.85, duration: 360 }));
+    opacity.value = withDelay(index * 160, withTiming(1, { duration: 260 }));
+    y.value = withDelay(index * 160, withSpring(0, { dampingRatio: 0.9, duration: 360 }));
   }, [index, opacity, still, y]);
 
   const anim = useAnimatedStyle(() => ({
@@ -319,20 +437,40 @@ function SplitRow({
     transform: [{ translateY: y.value }],
   }));
 
+  const previewSteps = activity.steps.slice(0, 2);
+
   return (
     <Animated.View style={anim}>
-      {index > 0 ? <View className="h-hairline bg-border" /> : null}
-      <QuestRow
-        activity={activity}
-        strong={index === 0}
-        note={`Step ${index + 1} of ${total} · from the library`}
-        onPress={() => {}}
-      />
+      <DarkCard style={{ padding: 14, gap: 8 }}>
+        <View className="flex-row items-center justify-between" style={{ gap: 8 }}>
+          <T size={12} weight="700" style={{ letterSpacing: 1.2, color: "#FFB37A" }}>
+            TASK {index + 1} OF {total}
+          </T>
+          <T size={13} tabular style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+            {minutesText(activity.minutes)}
+          </T>
+        </View>
+        <T size={18} weight="600" style={{ color: "#FFFBF7" }}>
+          {activity.title}
+        </T>
+        <View style={{ gap: 4, paddingLeft: 2 }}>
+          {previewSteps.map((stepText, sIdx) => (
+            <View key={sIdx} className="flex-row" style={{ gap: 8 }}>
+              <T size={13} weight="700" tabular style={{ color: "#FFB37A", width: 14 }}>
+                {sIdx + 1}.
+              </T>
+              <T size={14} style={{ color: "rgba(255, 240, 224, 0.85)", flex: 1 }}>
+                {stepText}
+              </T>
+            </View>
+          ))}
+        </View>
+      </DarkCard>
     </Animated.View>
   );
 }
 
-/** Slide 3: Steps settle into a real Today card with two sequential arrows. */
+/** Page 3: Steps settle into a calm Today plan with two sequential arrows. */
 export function TodaySlide({
   active,
   top,
@@ -362,7 +500,7 @@ export function TodaySlide({
       bottom={bottom}
       eyebrow="TODAY"
       title="Everything fits your time."
-      subtitle="LifeMaxxing builds a calm plan inside the minutes you actually have today."
+      subtitle="LifeMaxxing turns those steps into a realistic plan inside the minutes you have today."
     >
       <HandDrawnArrow
         label="Fits your time"
@@ -372,17 +510,17 @@ export function TodaySlide({
         onDrawn={() => setFirstArrowDone(true)}
       />
 
-      <View className="rounded-card bg-card p-inset" style={{ gap: 12, borderWidth: 1, borderColor: c.border }}>
+      <DarkCard strong style={{ gap: 12 }}>
         <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
-          <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.4 }}>
+          <T size={12} weight="700" style={{ letterSpacing: 1.4, color: "#FFB37A" }}>
             SAMPLE DAY
           </T>
-          <T size={13} tone="muted" tabular>
-            {minutesText(total)} of 45 min
+          <T size={13} tabular style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+            {minutesText(total)} of {Math.max(45, total + 10)} min
           </T>
         </View>
         <Meter
-          label="0 of 3 done today"
+          label={`0 of ${steps.length} done today`}
           value={0}
           max={steps.length}
           valueText={`0 min / ${minutesText(total)}`}
@@ -390,7 +528,7 @@ export function TodaySlide({
         <View>
           {steps.map((a, i) => (
             <View key={a.id}>
-              {i > 0 ? <View className="h-hairline bg-border" /> : null}
+              {i > 0 ? <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.10)" }} /> : null}
               <View
                 style={
                   i === 0
@@ -398,7 +536,7 @@ export function TodaySlide({
                         borderRadius: 12,
                         borderWidth: confirmed ? 1.5 : 1,
                         borderColor: c.primary,
-                        backgroundColor: c.secondary,
+                        backgroundColor: "rgba(242, 140, 56, 0.14)",
                         paddingHorizontal: 8,
                         marginHorizontal: -8,
                       }
@@ -418,7 +556,7 @@ export function TodaySlide({
             </View>
           ))}
         </View>
-      </View>
+      </DarkCard>
 
       <HandDrawnArrow
         label="Start here."
@@ -426,17 +564,11 @@ export function TodaySlide({
         active={active && firstArrowDone}
         align="right"
       />
-
-      {confirmed ? (
-        <T size={14} tone="primary" weight="600" style={{ textAlign: "center" }}>
-          Nice. Now let's try finishing one.
-        </T>
-      ) : null}
     </SlideShell>
   );
 }
 
-/** Slide 4: Tick off one step with a gentle celebration. Zero writes to real progress. */
+/** Page 4: Tick off one step with a gentle celebration. Zero writes to real progress. */
 export function TryItSlide({
   active,
   top,
@@ -452,7 +584,6 @@ export function TryItSlide({
   checkedId: string | null;
   onToggle: (id: string) => void;
 }) {
-  const c = useThemeColors();
   const [burstCount, setBurstCount] = useState(0);
   const doneCount = checkedId ? 1 : 0;
   const doneMins = checkedId ? (steps.find((s) => s.id === checkedId)?.minutes ?? 0) : 0;
@@ -473,11 +604,11 @@ export function TryItSlide({
       bottom={bottom}
       eyebrow="TRY IT"
       title="Feel one small win."
-      subtitle="Tick the circle next to any step below. This is a safe sample — nothing is added to your real history."
+      subtitle="Tick the circle next to any step below. This is a safe sample — nothing touches your real history."
     >
-      <View className="rounded-card bg-card p-inset" style={{ gap: 12, borderWidth: 1, borderColor: checkedId ? c.primary : c.border }}>
+      <DarkCard highlighted={Boolean(checkedId)} strong style={{ gap: 12 }}>
         <Meter
-          label={checkedId ? "1 of 3 done today" : "0 of 3 done today"}
+          label={checkedId ? `1 of ${steps.length} done today` : `0 of ${steps.length} done today`}
           value={doneCount}
           max={steps.length}
           valueText={`${minutesText(doneMins)} / ${minutesText(totalMins)}`}
@@ -487,7 +618,7 @@ export function TryItSlide({
             const isDone = checkedId === a.id;
             return (
               <View key={a.id} style={{ position: "relative" }}>
-                {i > 0 ? <View className="ml-[44px] h-hairline bg-border" /> : null}
+                {i > 0 ? <View style={{ marginLeft: 44, height: 1, backgroundColor: "rgba(255,255,255,0.10)" }} /> : null}
                 {i === 0 ? <StoryBurst trigger={burstCount} /> : null}
                 <QuestRow
                   activity={a}
@@ -500,7 +631,7 @@ export function TryItSlide({
             );
           })}
         </View>
-      </View>
+      </DarkCard>
 
       <HandDrawnArrow
         label="That's one step closer."
@@ -512,7 +643,7 @@ export function TryItSlide({
   );
 }
 
-/** Slide 5: Real task swap + guilt-free return preview. */
+/** Page 5: Real task swap + guilt-free return preview. */
 export function SwapReturnSlide({
   active,
   top,
@@ -530,7 +661,6 @@ export function SwapReturnSlide({
   swapped: boolean;
   onSwap: () => void;
 }) {
-  const c = useThemeColors();
   const [firstArrowDone, setFirstArrowDone] = useState(false);
   const shown = swapped ? swapCandidate : primary;
 
@@ -544,7 +674,7 @@ export function SwapReturnSlide({
       bottom={bottom}
       eyebrow="SWAP & RETURN"
       title="Plans bend to your day."
-      subtitle="Swap any suggestion that does not fit right now, and come back cleanly whenever life gets busy."
+      subtitle="Swap anything that does not fit right now, and come back cleanly after missed days."
     >
       <HandDrawnArrow
         label="Not feeling it? Swap it."
@@ -554,7 +684,7 @@ export function SwapReturnSlide({
         onDrawn={() => setFirstArrowDone(true)}
       />
 
-      <View className="rounded-card bg-card px-inset py-stack" style={{ borderWidth: 1, borderColor: swapped ? c.primary : c.border }}>
+      <DarkCard highlighted={swapped} strong style={{ paddingVertical: 8, paddingHorizontal: 14 }}>
         <QuestRow
           activity={shown}
           strong
@@ -568,7 +698,7 @@ export function SwapReturnSlide({
             onSwap();
           }}
         />
-      </View>
+      </DarkCard>
 
       <HandDrawnArrow
         label="Missed a few days? Start light."
@@ -577,32 +707,42 @@ export function SwapReturnSlide({
         align="right"
       />
 
-      <View className="rounded-card bg-card p-inset" style={{ gap: 8, borderWidth: 1, borderColor: c.border }}>
-        <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+      <DarkCard style={{ gap: 8 }}>
+        <T size={12} weight="700" style={{ letterSpacing: 1.5, color: "#FFB37A" }}>
           WELCOME BACK
         </T>
-        <T size={20} display>
+        <T size={20} display style={{ color: "#FFFBF7" }}>
           Good to have you back.
         </T>
-        <T size={14} tone="muted">
+        <T size={14} style={{ color: "rgba(255, 240, 224, 0.82)" }}>
           You were away for 4 days. Nothing you earned was lost, and you owe nothing to yesterday.
         </T>
-        <View className="self-start rounded-control bg-secondary px-3 py-2" style={{ marginTop: 2 }}>
-          <T size={13} weight="600">
+        <View
+          style={{
+            alignSelf: "flex-start",
+            marginTop: 4,
+            borderRadius: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            backgroundColor: "rgba(255,255,255,0.12)",
+          }}
+        >
+          <T size={13} weight="600" style={{ color: "#FFF7F0" }}>
             Start light today
           </T>
         </View>
-      </View>
+      </DarkCard>
     </SlideShell>
   );
 }
 
-/** Slide 6: Your next chapter — progress moves toward the sample goal. */
+/** Page 6: Your next chapter — progress moves toward the matching goal. */
 export function ChapterSlide({
   active,
   top,
   bottom,
   profile,
+  goalTitle,
   nextStep,
   revealed,
   onReveal,
@@ -611,25 +751,27 @@ export function ChapterSlide({
   top: number;
   bottom: number;
   profile: Profile;
+  goalTitle: string;
   nextStep: Activity;
   revealed: boolean;
   onReveal: () => void;
 }) {
-  const c = useThemeColors();
   const still = useReduceMotion();
   const progressValue = revealed ? 1 : 0;
-  const barWidth = useSharedValue(0);
+  const scale = useSharedValue(1);
 
   useEffect(() => {
-    if (!revealed) {
-      barWidth.value = 0;
+    if (!revealed || still) {
+      scale.value = 1;
       return;
     }
-    barWidth.value = still ? 1 : withTiming(1, { duration: 600, easing: Easing.out(Easing.cubic) });
-  }, [barWidth, revealed, still]);
+    scale.value = withSpring(1.015, { dampingRatio: 0.7, duration: 240 }, () => {
+      scale.value = withSpring(1, { dampingRatio: 0.9, duration: 280 });
+    });
+  }, [revealed, scale, still]);
 
   const pulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: barWidth.value > 0 && barWidth.value < 1 ? 1 + (1 - barWidth.value) * 0.015 : 1 }],
+    transform: [{ scale: scale.value }],
   }));
 
   return (
@@ -638,64 +780,69 @@ export function ChapterSlide({
       bottom={bottom}
       eyebrow="YOUR NEXT CHAPTER"
       title="See why today matters."
-      subtitle="Every finished step moves the needle on the goal you actually care about — right at the top of Today."
+      subtitle="Every completed step moves the needle on your main goal — right at the top of Today."
     >
       <Animated.View style={pulseStyle}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Preview progress moving toward the sample goal"
+          accessibilityLabel="Preview progress moving toward the goal"
           onPress={() => {
             celebrateTap();
             onReveal();
           }}
-          className="rounded-card bg-card p-inset active:opacity-90"
-          style={{ gap: 14, borderWidth: 1, borderColor: revealed ? c.primary : c.border }}
         >
-          <View style={{ gap: 4 }}>
-            <View className="flex-row items-center" style={{ gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
-              <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
-                YOUR NEXT CHAPTER
+          <DarkCard highlighted={revealed} strong style={{ gap: 14 }}>
+            <View style={{ gap: 4 }}>
+              <View className="flex-row items-center" style={{ gap: 8 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#FFB37A" }} />
+                <T size={12} weight="700" style={{ letterSpacing: 1.5, color: "#FFB37A" }}>
+                  YOUR NEXT CHAPTER
+                </T>
+              </View>
+              <T size={24} display style={{ color: "#FFFBF7" }}>
+                {goalTitle}
+              </T>
+              <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
+                {revealed ? "1 of 3 sessions this week toward this goal." : "0 of 3 sessions this week toward this goal."}
               </T>
             </View>
-            <T size={26} display>
-              {SAMPLE_GOAL_TITLE}
-            </T>
-            <T size={14} tone="muted">
-              {revealed ? "1 of 3 sessions this week toward this goal." : "0 of 3 sessions this week toward this goal."}
-            </T>
-          </View>
 
-          <View className="flex-row items-center gap-item rounded-control bg-secondary p-item">
-            <DomainArt domain={domainOf(profile, nextStep.domain)} rounded={12} style={{ width: 52, height: 52 }} />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <T size={11} weight="700" tone="primary" style={{ letterSpacing: 1.1 }}>
-                ONE NEXT ACTION
-              </T>
-              <T weight="600">{nextStep.title}</T>
-              <T size={13} tone="muted">
-                {domainOf(profile, nextStep.domain).short} · {minutesText(nextStep.minutes)}
-              </T>
+            <View
+              className="flex-row items-center gap-item rounded-control p-item"
+              style={{ backgroundColor: "rgba(255,255,255,0.08)" }}
+            >
+              <DomainArt domain={domainOf(profile, nextStep.domain)} rounded={12} style={{ width: 52, height: 52 }} />
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <T size={11} weight="700" style={{ letterSpacing: 1.1, color: "#FFB37A" }}>
+                  ONE NEXT ACTION
+                </T>
+                <T weight="600" style={{ color: "#FFFBF7" }}>
+                  {nextStep.title}
+                </T>
+                <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
+                  {domainOf(profile, nextStep.domain).short} · {minutesText(nextStep.minutes)}
+                </T>
+              </View>
             </View>
-          </View>
 
-          <Meter
-            label={revealed ? "1 of 3 this week" : "0 of 3 this week"}
-            value={progressValue}
-            max={3}
-            valueText={revealed ? "33%" : "0%"}
-          />
-
-          {!revealed ? (
-            <PrimaryButton
-              label="See progress move"
-              icon="arrow.right"
-              onPress={() => {
-                celebrateTap();
-                onReveal();
-              }}
+            <Meter
+              label={revealed ? "1 of 3 this week" : "0 of 3 this week"}
+              value={progressValue}
+              max={3}
+              valueText={revealed ? "33%" : "0%"}
             />
-          ) : null}
+
+            {!revealed ? (
+              <PrimaryButton
+                label="See progress move"
+                icon="arrow.right"
+                onPress={() => {
+                  celebrateTap();
+                  onReveal();
+                }}
+              />
+            ) : null}
+          </DarkCard>
         </Pressable>
       </Animated.View>
 
@@ -709,7 +856,7 @@ export function ChapterSlide({
   );
 }
 
-/** Slide 7: Explore library and quick filters. */
+/** Page 7: Explore library and quick filters. Always unlocked — users can tap Next without selecting anything. */
 export function ExploreSlide({
   active,
   top,
@@ -727,7 +874,6 @@ export function ExploreSlide({
   filter: StoryFilter;
   onSelectFilter: (f: StoryFilter) => void;
 }) {
-  const c = useThemeColors();
   const filtered = filterStoryExplore(all, filter, 3);
   const sampleDomains = ["academics", "focus", "fitness"];
 
@@ -737,7 +883,7 @@ export function ExploreSlide({
       bottom={bottom}
       eyebrow="EXPLORE"
       title="Explore what fits."
-      subtitle="Browse 15 life areas, search in seconds, or tap a filter when you want a quick win."
+      subtitle="Browse 15 life areas, search in seconds, or tap Next anytime — no selection needed here."
     >
       <View className="flex-row" style={{ gap: 10 }}>
         {sampleDomains.map((id) => {
@@ -745,7 +891,7 @@ export function ExploreSlide({
           return (
             <View key={id} style={{ flex: 1, gap: 6 }}>
               <DomainArt domain={dom} rounded={14} style={{ width: "100%", aspectRatio: 1.05 }} />
-              <T size={13} weight="600" numberOfLines={1}>
+              <T size={13} weight="600" numberOfLines={1} style={{ color: "#FFFBF7" }}>
                 {dom.short}
               </T>
             </View>
@@ -767,14 +913,14 @@ export function ExploreSlide({
         ))}
       </View>
 
-      <View className="rounded-card bg-card px-inset py-stack" style={{ borderWidth: 1, borderColor: c.border }}>
+      <DarkCard strong style={{ paddingVertical: 6, paddingHorizontal: 14 }}>
         {filtered.map((a, i) => (
           <View key={a.id}>
-            {i > 0 ? <View className="h-hairline bg-border" /> : null}
+            {i > 0 ? <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.10)" }} /> : null}
             <QuestRow activity={a} onPress={() => {}} />
           </View>
         ))}
-      </View>
+      </DarkCard>
 
       <HandDrawnArrow
         label="15 areas and quick wins."
@@ -786,7 +932,7 @@ export function ExploreSlide({
   );
 }
 
-/** Slide 8: Progress ring, forgiving week view (rest days included), and Pomodoro focus block. */
+/** Page 8: Forgiving week view (rest days included) and interactive Pomodoro focus block. */
 export function ProgressSlide({
   active,
   top,
@@ -835,19 +981,19 @@ export function ProgressSlide({
       bottom={bottom}
       eyebrow="PROGRESS & FOCUS"
       title="Steady beats perfect."
-      subtitle="Track XP, active days, and forgiving runs — plus a built-in Pomodoro timer when you want a calm focus block."
+      subtitle="Track XP, active days, and forgiving runs — plus a built-in Pomodoro timer when you want focus."
     >
-      <View className="rounded-card bg-card p-inset" style={{ gap: 12, borderWidth: 1, borderColor: c.border }}>
+      <DarkCard strong style={{ gap: 12 }}>
         <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
-          <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.4 }}>
+          <T size={12} weight="700" style={{ letterSpacing: 1.4, color: "#FFB37A" }}>
             SAMPLE WEEK
           </T>
-          <T size={13} tone="muted">
+          <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
             Rest day included
           </T>
         </View>
         <Week stats={sampleStats} today={today} target={4} density={profile.prefs.density} height={64} />
-      </View>
+      </DarkCard>
 
       <HandDrawnArrow
         label="Rest days never break your run."
@@ -857,7 +1003,7 @@ export function ProgressSlide({
         onDrawn={() => setFirstArrowDone(true)}
       />
 
-      <View className="rounded-card bg-card p-inset" style={{ gap: 12, borderWidth: 1, borderColor: running ? c.primary : c.border }}>
+      <DarkCard highlighted={running} strong style={{ gap: 12 }}>
         <View className="flex-row items-center" style={{ gap: 16 }}>
           <ProgressRing
             progress={secondsLeft / (25 * 60)}
@@ -867,8 +1013,10 @@ export function ProgressSlide({
             color={c.primary}
           />
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-            <T weight="600">Pomodoro focus</T>
-            <T size={14} tone="muted">
+            <T weight="600" style={{ color: "#FFFBF7" }}>
+              Pomodoro focus
+            </T>
+            <T size={14} style={{ color: "rgba(255, 240, 224, 0.80)" }}>
               A calm 25-minute block whenever you need one. Preview here without logging XP.
             </T>
             <View className="flex-row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -891,7 +1039,7 @@ export function ProgressSlide({
                   }}
                   className="min-h-[44px] justify-center rounded-control bg-secondary px-4 active:opacity-70"
                 >
-                  <T size={15} weight="600">
+                  <T size={15} weight="600" style={{ color: "#FFF7F0" }}>
                     Reset
                   </T>
                 </Pressable>
@@ -899,7 +1047,7 @@ export function ProgressSlide({
             </View>
           </View>
         </View>
-      </View>
+      </DarkCard>
 
       <HandDrawnArrow
         label="Focus in calm blocks."
@@ -919,12 +1067,14 @@ export type StorySlideProps = {
   profile: Profile;
   all: Activity[];
   today: string;
+  preset: GoalPreset;
   sampleSteps: Activity[];
   swapCandidate: Activity;
   progress: StoryProgress;
   filter: StoryFilter;
   onAction: (patch: Partial<StoryProgress>) => void;
   onFilterChange: (filter: StoryFilter) => void;
+  onSelectGoal: (id: StoryGoalId) => void;
 };
 
 export function renderStorySlide(props: StorySlideProps) {
@@ -935,8 +1085,10 @@ export function renderStorySlide(props: StorySlideProps) {
           active={props.active}
           top={props.top}
           bottom={props.bottom}
-          tapped={props.progress.problemTapped}
-          onTap={() => props.onAction({ problemTapped: true })}
+          cycleDone={props.progress.typewriterDone}
+          selectedGoalId={props.progress.selectedGoalId}
+          onCycleDone={() => props.onAction({ typewriterDone: true })}
+          onSelectGoal={props.onSelectGoal}
         />
       );
     case 1:
@@ -945,6 +1097,7 @@ export function renderStorySlide(props: StorySlideProps) {
           active={props.active}
           top={props.top}
           bottom={props.bottom}
+          preset={props.preset}
           steps={props.sampleSteps}
           splitDone={props.progress.splitDone}
           onSplit={() => props.onAction({ splitDone: true })}
@@ -993,6 +1146,7 @@ export function renderStorySlide(props: StorySlideProps) {
           top={props.top}
           bottom={props.bottom}
           profile={props.profile}
+          goalTitle={props.preset.goalText}
           nextStep={props.sampleSteps[0]}
           revealed={props.progress.chapterRevealed}
           onReveal={() => props.onAction({ chapterRevealed: true })}

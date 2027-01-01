@@ -6,24 +6,50 @@ import {
   buildSampleWeekStats,
   filterStoryExplore,
   formatDemoClock,
+  GENERAL_PRESET,
+  getGoalPreset,
   getStorySampleActivities,
+  GOAL_PRESETS,
   INITIAL_STORY_PROGRESS,
   isStorySlideUnlocked,
+  PAGE1_EXPLANATION,
+  splitWords,
   STORY_SAMPLE_IDS,
   STORY_SLIDES,
   STORY_SWAP_ID,
+  TYPEWRITER_GOALS,
 } from "./onboarding-story";
 
 describe("onboarding story real library grounding", () => {
-  test("resolves the 3 real study activities and a distinct swap candidate from the catalog", () => {
-    const { steps, swapCandidate } = getStorySampleActivities(library);
+  test("resolves the 3 real study activities and a distinct swap candidate by default", () => {
+    const { steps, swapCandidate, preset } = getStorySampleActivities(library, "exams");
+    expect(preset.id).toBe("exams");
     expect(steps.map((a) => a.id)).toEqual([...STORY_SAMPLE_IDS]);
     expect(swapCandidate?.id).toBe(STORY_SWAP_ID);
     expect(steps.some((s) => s.id === swapCandidate?.id)).toBe(false);
-    for (const s of steps) {
-      expect(s.domain).toBe("academics");
-      expect(s.minutes).toBeGreaterThan(0);
+  });
+
+  test("every selectable goal preset and the general fallback resolve 3 real activities with real steps", () => {
+    for (const option of [...GOAL_PRESETS, GENERAL_PRESET]) {
+      const id = option.id === "general" ? null : option.id;
+      const { steps, swapCandidate, preset } = getStorySampleActivities(library, id);
+      expect(preset.id).toBe(option.id);
+      expect(steps).toHaveLength(3);
+      expect(swapCandidate).toBeDefined();
+      expect(steps.some((s) => s.id === swapCandidate?.id)).toBe(false);
+      for (const act of steps) {
+        expect(act.minutes).toBeGreaterThan(0);
+        expect(act.steps.length).toBeGreaterThan(0);
+      }
     }
+    expect(getGoalPreset(null).id).toBe("general");
+  });
+
+  test("typewriter sequence starts with Revise for exams and covers financial and physical goals", () => {
+    expect(TYPEWRITER_GOALS[0]).toBe("Revise for exams");
+    expect(TYPEWRITER_GOALS).toContain("Make better financial decisions");
+    expect(TYPEWRITER_GOALS).toContain("Improve my physical body");
+    expect(splitWords(PAGE1_EXPLANATION).length).toBeGreaterThan(5);
   });
 
   test("filters explore preview items honestly against the real catalog", () => {
@@ -43,20 +69,25 @@ describe("onboarding story real library grounding", () => {
 });
 
 describe("onboarding story unlock gating", () => {
-  test("locks every interactive slide until its demo action is completed, while final setup is always open", () => {
-    for (let i = 0; i < STORY_SLIDES.length - 1; i++) {
-      expect(isStorySlideUnlocked(i, INITIAL_STORY_PROGRESS)).toBe(false);
-    }
-    expect(isStorySlideUnlocked(STORY_SLIDES.length - 1, INITIAL_STORY_PROGRESS)).toBe(true);
+  test("locks interactive slides until done, while Page 7 (Explore) and final setup are always open", () => {
+    expect(isStorySlideUnlocked(0, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(1, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(2, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(3, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(4, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(5, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(6, INITIAL_STORY_PROGRESS)).toBe(true); // Page 7 Explore: no selection required
+    expect(isStorySlideUnlocked(7, INITIAL_STORY_PROGRESS)).toBe(false);
+    expect(isStorySlideUnlocked(8, INITIAL_STORY_PROGRESS)).toBe(true);
 
-    expect(isStorySlideUnlocked(0, { ...INITIAL_STORY_PROGRESS, problemTapped: true })).toBe(true);
+    expect(isStorySlideUnlocked(0, { ...INITIAL_STORY_PROGRESS, typewriterDone: true })).toBe(true);
     expect(isStorySlideUnlocked(1, { ...INITIAL_STORY_PROGRESS, splitDone: true })).toBe(true);
     expect(isStorySlideUnlocked(2, { ...INITIAL_STORY_PROGRESS, todayConfirmed: true })).toBe(true);
     expect(isStorySlideUnlocked(3, { ...INITIAL_STORY_PROGRESS, demoCheckedId: "ac-cards" })).toBe(true);
     expect(isStorySlideUnlocked(4, { ...INITIAL_STORY_PROGRESS, demoSwapped: true })).toBe(true);
     expect(isStorySlideUnlocked(5, { ...INITIAL_STORY_PROGRESS, chapterRevealed: true })).toBe(true);
-    expect(isStorySlideUnlocked(6, { ...INITIAL_STORY_PROGRESS, exploreFilterTapped: true })).toBe(true);
     expect(isStorySlideUnlocked(7, { ...INITIAL_STORY_PROGRESS, pomodoroTapped: true })).toBe(true);
+    expect(STORY_SLIDES).toHaveLength(9);
   });
 });
 

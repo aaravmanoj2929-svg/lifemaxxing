@@ -9,11 +9,13 @@ import { Chip, DomainArt } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { Input } from "@/components/ui/Input";
+import { useToast } from "@/components/ui/Toast";
 import { domains } from "@/lib/domains";
 import { useDay } from "@/lib/hooks";
 import { readable, useColumns } from "@/lib/layout";
-import { domainOf, setPrefs } from "@/lib/store";
+import { dismissActivity, domainOf, restoreDismissed, setPrefs } from "@/lib/store";
 import { isActivityRelevant } from "@/lib/engine";
+import { useBurnt } from "@/lib/theme";
 import { minutesText } from "@/lib/words";
 
 type Filter = "all" | "quick" | "study" | "focus" | "saved" | "mine";
@@ -28,6 +30,8 @@ const filters: { id: Filter; label: string }[] = [
 
 export default function Explore() {
   const d = useDay();
+  const toast = useToast();
+  const burnt = useBurnt();
   const { p } = d;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -36,6 +40,7 @@ export default function Explore() {
   const { columns, width: itemWidth } = useColumns(160);
   const searching = query.trim() !== "" || filter !== "all";
   const visible = useMemo(() => d.all.filter((a) => isActivityRelevant(a, p.prefs)), [d.all, p.prefs]);
+  const picks = useMemo(() => d.ranked.slice(0, 3), [d.ranked]);
 
   const results = useMemo(() => {
     if (!searching) return [];
@@ -70,7 +75,58 @@ export default function Explore() {
           <Chip label="Show all areas" selected={p.prefs.showAllActivities} onPress={() => setPrefs({ showAllActivities: true })} />
         </View>
       </View>
-      {!searching && ready ? (
+      {!searching && picks.length > 0 ? (
+        <View className="mx-margin mb-inset" style={{ gap: 10 }}>
+          <T size={20} display accessibilityRole="header" style={{ color: burnt }}>
+            Picked for you
+          </T>
+          {picks.map((pick) => (
+            <View
+              key={pick.activity.id}
+              className="rounded-card bg-card p-inset"
+              style={{ gap: 8 }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: "/activity/[id]", params: { id: pick.activity.id } })}
+                style={{ gap: 3 }}
+              >
+                <T size={18} weight="600">
+                  {pick.activity.title}
+                </T>
+                <T size={14} tone="muted">
+                  {minutesText(pick.activity.minutes)} · {pick.reason}
+                </T>
+              </Pressable>
+              <View className="flex-row" style={{ gap: 8 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push({ pathname: "/activity/[id]", params: { id: pick.activity.id } })}
+                  className="min-h-[40px] justify-center rounded-control bg-secondary px-3 active:opacity-75"
+                >
+                  <T size={13} weight="600">Open</T>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    dismissActivity(pick.activity.id);
+                    toast.show({
+                      message: `Hid ${pick.activity.title}`,
+                      action: {
+                        label: "Undo",
+                        onPress: () => restoreDismissed(pick.activity.id),
+                      },
+                    });
+                  }}
+                  className="min-h-[40px] justify-center rounded-control px-3 active:opacity-60"
+                >
+                  <T size={13} tone="muted">Not for me</T>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : !searching && ready ? (
         <Pressable onPress={() => router.push({ pathname: "/activity/[id]", params: { id: ready.id } })} className="mx-margin mb-inset rounded-card bg-primary p-inset active:opacity-85">
           <T size={13} tone="onPrimary">READY TO DO NOW</T>
           <T size={22} weight="600" tone="onPrimary" style={{ marginTop: 4 }}>{ready.title}</T>
@@ -122,7 +178,12 @@ export default function Explore() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
-      <HeaderActions actions={[{ icon: "shuffle", label: "Surprise me", onPress: surprise }]} />
+      <HeaderActions
+        actions={[
+          { icon: "plus", label: "Add activity", onPress: () => router.push("/add") },
+          { icon: "shuffle", label: "Surprise me", onPress: surprise },
+        ]}
+      />
       <FlatList
         data={results}
         keyExtractor={(a) => a.id}

@@ -6,17 +6,17 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
-import { LiveTime, Meter } from "@/components/native";
+import { HeaderActions, LiveTime, Meter } from "@/components/native";
 import { DomainArt, PrimaryButton, QuietButton, SectionTitle } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
-import { TabActionFab } from "@/components/tab-action";
 import { useToast } from "@/components/ui/Toast";
 import { Week } from "@/components/Week";
 import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useEntrance } from "@/lib/motion";
+import { useRunsState } from "@/lib/runs-store";
 import {
   addToPlan,
   dismissReturn,
@@ -28,9 +28,9 @@ import {
   startSession,
   undoCompletion,
 } from "@/lib/store";
-import { tabAction } from "@/lib/tabs";
-import { useThemeColors } from "@/lib/theme";
+import { useBurnt, useThemeColors } from "@/lib/theme";
 import { archetypes } from "@/lib/themes";
+import { getLatestToolRecord, toolForArea } from "@/lib/tools";
 import type { ModuleId } from "@/lib/types";
 import { dailyMessage, greeting, minutesText } from "@/lib/words";
 
@@ -44,6 +44,8 @@ export default function Today() {
   const clearance = useTabBarClearance();
   const enter = useEntrance("today");
   const c = useThemeColors();
+  const burnt = useBurnt();
+  const { runs } = useRunsState();
   const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
   // iOS insets the scroll view under its see-through bar by itself; elsewhere the screen clears the bar.
   const header = useHeaderHeight();
@@ -77,8 +79,14 @@ export default function Today() {
   const allDone = plan.length > 0 && plan.every((a) => done.has(a.id));
   const session = p.session ? d.byId.get(p.session.activityId) : undefined;
   const activeGoal = p.goals.find((g) => g.status === "active");
-  const returnOffer = getReturnOffer(p.completions, today, prefs.restDays, p.returnDismissedOn);
+  const rawReturnOffer = getReturnOffer(p.completions, today, prefs.restDays, p.returnDismissedOn);
+  const returnOffer = rawReturnOffer && rawReturnOffer.missedDays >= 3 ? rawReturnOffer : null;
+  const shortReturnTask = returnOffer
+    ? [...d.ranked].sort((a, b) => a.activity.minutes - b.activity.minutes)[0]?.activity
+    : undefined;
   const primaryDomain = prefs.primary ? domainOf(p, prefs.primary) : undefined;
+  const shortcutTool = toolForArea(prefs.primary || "growth");
+  const shortcutRecord = getLatestToolRecord(shortcutTool.id, p, runs);
   const hour = new Date().getHours();
   const weekSet = new Set(weekKeys(today));
   const goalSessionsThisWeek = activeGoal
@@ -106,24 +114,26 @@ export default function Today() {
           <View className="flex-row items-center justify-between" style={{ gap: 8, flexWrap: "wrap" }}>
             <View className="flex-row items-center" style={{ gap: 8 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
-              <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+              <T size={13} weight="700" style={{ letterSpacing: 1.5, color: burnt }}>
                 YOUR NEXT CHAPTER
               </T>
             </View>
-            <T size={13} tone="muted">
-              {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
-            </T>
           </View>
-          <T size={28} display accessibilityRole="header">
+          <T size={28} display accessibilityRole="header" style={{ color: burnt }}>
             {chapterTitle}
           </T>
           {minimal ? null : (
             <T size={15} tone="muted">
               {activeGoal
-                ? `${goalSessionsThisWeek} of ${activeGoal.perWeek} this week toward this goal.`
+                ? `${goalSessionsThisWeek} of ${activeGoal.perWeek} this week toward this goal.${activeGoal.nextAction ? ` Next: ${activeGoal.nextAction}` : ""}`
                 : dailyMessage(today)}
             </T>
           )}
+          {!activeGoal ? (
+            <View style={{ marginTop: 6 }}>
+              <QuietButton label="Write a goal" icon="plus" onPress={() => router.push("/goal")} />
+            </View>
+          ) : null}
         </View>
 
         {!prefs.domains.length && !plan.length ? (
@@ -425,22 +435,45 @@ export default function Today() {
 
   return (
     <View className="flex-1 bg-background">
+      <HeaderActions actions={[{ icon: "plus", label: "Add activity", onPress: () => router.push("/add") }]} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingTop: top, paddingBottom: clearance + insets.bottom + 32 }]}>
+        {/* 1. Greeting */}
+        <View className="mx-margin mb-item" style={{ gap: 2 }}>
+          <T size={24} display style={{ color: burnt }}>
+            {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
+          </T>
+          <T size={14} tone="muted">
+            {dailyMessage(today)}
+          </T>
+        </View>
+
         {returnOffer ? (
           <Animated.View
             entering={enter(0)}
             className="mx-margin mb-inset rounded-card bg-card p-inset"
             style={{ gap: 10, borderWidth: 1, borderColor: c.border }}
           >
-            <T size={12} weight="700" tone="primary" style={{ letterSpacing: 1.5 }}>
+            <T size={12} weight="700" style={{ letterSpacing: 1.5, color: burnt }}>
               WELCOME BACK
             </T>
-            <T size={22} display>
+            <T size={22} display style={{ color: burnt }}>
               Good to have you back{prefs.name ? `, ${prefs.name}` : ""}.
             </T>
             <T size={15} tone="muted">
-              You were away for {returnOffer.missedDays} {returnOffer.missedDays === 1 ? "day" : "days"}. Nothing you earned was lost, and you owe nothing to yesterday.
+              You were away for {returnOffer.missedDays} days. No backlog — just one short step today.
             </T>
+            {shortReturnTask ? (
+              <View className="rounded-control bg-secondary px-item py-stack">
+                <QuestRow
+                  activity={shortReturnTask}
+                  note={`Short restart · ${minutesText(shortReturnTask.minutes)}`}
+                  onPress={() => {
+                    startLightReturn();
+                    router.push({ pathname: "/activity/[id]", params: { id: shortReturnTask.id } });
+                  }}
+                />
+              </View>
+            ) : null}
             <View style={{ gap: 8, marginTop: 2 }}>
               <PrimaryButton
                 label="Start light today"
@@ -461,6 +494,7 @@ export default function Today() {
           </Animated.View>
         ) : null}
 
+        {/* 2. Your next chapter */}
         {chapterCard()}
 
         {session ? (
@@ -478,6 +512,7 @@ export default function Today() {
           </Pressable>
         ) : null}
 
+        {/* 3. Today's tasks and modules */}
         {shown.map((m, i) => {
           const body = render[m.id](m.large);
           if (!body) return null;
@@ -488,6 +523,25 @@ export default function Today() {
           );
         })}
 
+        {/* 4. Tool shortcut */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${shortcutTool.name}`}
+          onPress={() => router.push(shortcutTool.route as never)}
+          className="mx-margin mt-group rounded-card bg-card p-inset active:opacity-80"
+          style={{ gap: 4, borderWidth: 1, borderColor: c.border }}
+        >
+          <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+            TOOL SHORTCUT
+          </T>
+          <T size={20} display style={{ color: burnt }}>
+            {shortcutTool.name}
+          </T>
+          <T size={14} tone="muted">
+            {shortcutRecord ?? shortcutTool.purpose}
+          </T>
+        </Pressable>
+
         {p.sample ? (
           <View className="mt-pause px-margin" style={{ gap: 12 }}>
             <T size={15} tone="muted">{prefs.name} is an example profile with four weeks of made-up history.</T>
@@ -495,7 +549,6 @@ export default function Today() {
           </View>
         ) : null}
       </ScrollView>
-      <TabActionFab action={tabAction} />
     </View>
   );
 }
