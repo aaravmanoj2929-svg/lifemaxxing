@@ -449,7 +449,7 @@ export default function Progress() {
 
       <Modal visible={logOpen} transparent animationType="slide" onRequestClose={() => setLogOpen(false)}>
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.34)" }}>
-          <View className="rounded-card bg-card p-inset" style={{ gap: 12, paddingBottom: insets.bottom + 20 }}>
+          <View className="rounded-card bg-card p-inset" style={[readable, { gap: 12, paddingBottom: insets.bottom + 20 }]}>
             <T size={22} display>Log something real.</T>
             <View className="flex-row flex-wrap" style={{ gap: 8 }}>
               {(["movement", "sleep", "water", "break", "study"] as HealthLogKind[]).map((kind) => (

@@ -13,12 +13,18 @@ export const READABLE_WIDTH = 640;
 export const readable: ViewStyle = { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center" };
 
 /**
- * How many columns of at least `minWidth` fit the window, for grids that should grow on wide screens
- * (`numColumns={columns}`, `key={columns}` on a FlatList). `width` is each column's width inside the page margins.
+ * How many columns of at least `minWidth` fit inside `maxWidth` (defaults to `READABLE_WIDTH`), for grids that should
+ * grow on wide screens (`numColumns={columns}`, `key={columns}` on a FlatList). `width` is each column's width inside
+ * the page margins.
  */
-export function useColumns(minWidth: number, gap: number = space.item, margin: number = space.margin) {
+export function useColumns(
+  minWidth: number,
+  gap: number = space.item,
+  margin: number = space.margin,
+  maxWidth: number = READABLE_WIDTH,
+) {
   const { width } = useWindowDimensions();
-  const inner = width - margin * 2;
+  const inner = Math.min(width, maxWidth) - margin * 2;
   const columns = Math.max(1, Math.floor((inner + gap) / (minWidth + gap)));
   return { columns, width: (inner - gap * (columns - 1)) / columns };
 }

@@ -18,6 +18,7 @@ import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
 import { RouteSvg } from "@/components/tools/RouteSvg";
+import { readable } from "@/lib/layout";
 import { startScreenOffTracking, stopScreenOffTracking } from "@/lib/run-background-task";
 import {
   computeActiveMs,
@@ -326,6 +327,7 @@ export default function RunTracker() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
+          readable,
           {
             paddingHorizontal: 16,
             paddingTop: 8,
@@ -685,7 +687,7 @@ export default function RunTracker() {
       {/* First-start location rationale modal */}
       <Modal visible={showRationale} transparent animationType="fade" onRequestClose={() => setShowRationale(false)}>
         <View style={{ flex: 1, justifyContent: "center", backgroundColor: "rgba(0,0,0,0.5)", padding: 20 }}>
-          <View style={[cardStyle, { backgroundColor: c.card }]}>
+          <View style={[cardStyle, readable, { backgroundColor: c.card }]}>
             <T size={22} display style={{ color: burnt }}>
               Allow location while using?
             </T>

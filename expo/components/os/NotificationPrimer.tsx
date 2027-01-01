@@ -1,6 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { readable } from "@/lib/layout";
 import { symbolProps } from "@/lib/symbols";
 import { space, useThemeColors } from "@/lib/theme";
 
@@ -17,7 +18,7 @@ export function NotificationPrimer({ when, symbol, title, body, onAnswer }: Noti
   return (
     <Modal visible={primer.open} transparent animationType="slide" onRequestClose={close}>
       <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { backgroundColor: c.card }]}>
+      <View style={[styles.sheet, readable, { backgroundColor: c.card }]}>
         <SymbolView {...symbolProps(symbol)} size={46} tintColor={c.primary} />
         <Text style={[styles.title, { color: c.foreground }]}>{title}</Text>
         <Text style={[styles.body, { color: c.mutedForeground }]}>{body}</Text>

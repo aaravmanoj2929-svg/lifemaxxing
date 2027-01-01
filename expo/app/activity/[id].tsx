@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { personalizeActivityGuide } from "@/lib/activity-guide";
 import { sources } from "@/lib/domains";
 import { useComplete, useDay } from "@/lib/hooks";
+import { readable } from "@/lib/layout";
 import {
   addToPlan,
   dismissActivity,
@@ -105,19 +106,28 @@ export default function ActivityScreen() {
   };
 
   const footer = (
-    <Glass
+    <View
+      pointerEvents="box-none"
       style={{
         position: "absolute",
         left: 12,
         right: 12,
         bottom: insets.bottom + 12,
-        borderRadius: 28,
-        padding: 8,
-        flexDirection: "row",
         alignItems: "center",
-        gap: 8,
       }}
     >
+      <Glass
+        style={[
+          readable,
+          {
+            borderRadius: 28,
+            padding: 8,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          },
+        ]}
+      >
       {doneEntry ? (
         <>
           <T style={{ flex: 1, paddingLeft: 12 }} weight="600">
@@ -168,7 +178,8 @@ export default function ActivityScreen() {
           </View>
         </>
       )}
-    </Glass>
+      </Glass>
+    </View>
   );
 
   const metaParts = [

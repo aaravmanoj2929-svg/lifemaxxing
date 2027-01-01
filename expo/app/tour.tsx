@@ -20,6 +20,7 @@ import { OnboardingBackdrop, SoftGlassDock } from "@/components/onboarding/Story
 import { renderStorySlide } from "@/components/onboarding/StorySlides";
 import { T } from "@/components/T";
 import { library } from "@/lib/activities";
+import { readable } from "@/lib/layout";
 import { project, rubberband, tempo, useReduceMotion } from "@/lib/motion";
 import {
   getStorySampleActivities,
@@ -254,7 +255,7 @@ export default function TourScreen() {
             locations={[0, 0.65, 1]}
             style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" }}
           />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}>
+          <View style={[readable, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }]}>
             <View
               accessibilityRole="progressbar"
               accessibilityLabel={`Step ${index + 1} of ${TOUR_SLIDES.length}`}
