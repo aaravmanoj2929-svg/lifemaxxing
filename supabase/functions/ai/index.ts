@@ -40,7 +40,7 @@ function corsHeaders(req: Request): Record<string, string> {
   const allowed = Deno.env.get("ALLOWED_ORIGIN");
   const origin = req.headers.get("Origin");
   // No cookies are used (Bearer token only), so "*" is safe when no exact origin is configured.
-  const matchedOrigin = allowed && origin === allowed ? origin : allowed ?? "*";
+  const matchedOrigin = allowed && origin === allowed ? origin : (allowed ?? "*");
   return {
     ...(matchedOrigin ? { "Access-Control-Allow-Origin": matchedOrigin, Vary: "Origin" } : {}),
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -99,7 +99,9 @@ function detectDanger(text: string): boolean {
 function extractSafetyText(body: Record<string, unknown>): string {
   const feature = body.feature;
   if (feature === "goal-to-chapter") {
-    const answers = Array.isArray(body.answers) ? body.answers.filter((x) => typeof x === "string") : [];
+    const answers = Array.isArray(body.answers)
+      ? body.answers.filter((x) => typeof x === "string")
+      : [];
     return `${typeof body.goal === "string" ? body.goal : ""} ${answers.join(" ")}`;
   }
   if (feature === "unstick") return typeof body.blocker === "string" ? body.blocker : "";
@@ -110,7 +112,10 @@ function extractSafetyText(body: Record<string, unknown>): string {
   if (feature === "practice-room") {
     const hist = Array.isArray(body.history)
       ? body.history
-          .filter((m): m is Record<string, unknown> => isRecord(m) && m.role === "user" && typeof m.text === "string")
+          .filter(
+            (m): m is Record<string, unknown> =>
+              isRecord(m) && m.role === "user" && typeof m.text === "string",
+          )
           .map((m) => String(m.text))
       : [];
     return `${typeof body.prompt === "string" ? body.prompt : ""} ${hist.join(" ")}`;
@@ -121,14 +126,22 @@ function extractSafetyText(body: Record<string, unknown>): string {
 
 function validateRequest(body: Record<string, unknown>): string | null {
   const feature = body.feature;
-  const allowed = ["goal-to-chapter", "unstick", "brain-dump", "teach-back", "practice-room", "photo-to-plan"];
+  const allowed = [
+    "goal-to-chapter",
+    "unstick",
+    "brain-dump",
+    "teach-back",
+    "practice-room",
+    "photo-to-plan",
+  ];
   if (typeof feature !== "string" || !allowed.includes(feature)) return "invalid_feature";
 
   if (feature === "photo-to-plan") {
     if (typeof body.imageBase64 !== "string" || !body.imageBase64.length) return "missing_image";
     if (body.imageBase64.length > MAX_IMAGE_BASE64_CHARS) return "image_too_large";
     if (body.mimeType !== "image/jpeg" && body.mimeType !== "image/png") return "invalid_mime";
-    if (typeof body.note === "string" && body.note.length > MAX_INPUT_CHARS) return "input_too_long";
+    if (typeof body.note === "string" && body.note.length > MAX_INPUT_CHARS)
+      return "input_too_long";
     return null;
   }
 
@@ -138,7 +151,12 @@ function validateRequest(body: Record<string, unknown>): string | null {
 
   if (feature === "practice-room") {
     const turn = body.turn;
-    if (typeof turn !== "number" || !Number.isInteger(turn) || turn < 1 || turn > PRACTICE_MAX_TURNS) {
+    if (
+      typeof turn !== "number" ||
+      !Number.isInteger(turn) ||
+      turn < 1 ||
+      turn > PRACTICE_MAX_TURNS
+    ) {
       return "invalid_turn";
     }
   }
@@ -171,7 +189,8 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
   switch (feature) {
     case "goal-to-chapter": {
       const title = cleanText(raw.title, 120);
-      if (!title || !Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > 20) return null;
+      if (!title || !Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > 20)
+        return null;
       const steps = [];
       for (const s of raw.steps) {
         if (!isRecord(s)) return null;
@@ -184,16 +203,21 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
     }
     case "unstick": {
       const summary = cleanText(raw.summary, 280);
-      if (!summary || (raw.suggestion !== "smaller-step" && raw.suggestion !== "lighter-day")) return null;
+      if (!summary || (raw.suggestion !== "smaller-step" && raw.suggestion !== "lighter-day"))
+        return null;
       if (!isRecord(raw.smallerStep)) return null;
       const text = cleanText(raw.smallerStep.text, 200);
       const minutes = cleanMinutes(raw.smallerStep.minutes);
       if (!text || !minutes || !Array.isArray(raw.keepStarted)) return null;
-      const keepStarted = raw.keepStarted.slice(0, 12).map((k) => cleanText(k, 120)).filter((k): k is string => Boolean(k));
+      const keepStarted = raw.keepStarted
+        .slice(0, 12)
+        .map((k) => cleanText(k, 120))
+        .filter((k): k is string => Boolean(k));
       return { summary, suggestion: raw.suggestion, smallerStep: { text, minutes }, keepStarted };
     }
     case "brain-dump": {
-      if (!Array.isArray(raw.now) || !Array.isArray(raw.later) || !Array.isArray(raw.letGo)) return null;
+      if (!Array.isArray(raw.now) || !Array.isArray(raw.later) || !Array.isArray(raw.letGo))
+        return null;
       const now = [];
       for (const item of raw.now.slice(0, 10)) {
         if (!isRecord(item)) return null;
@@ -202,8 +226,14 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
         if (!text || !minutes) return null;
         now.push({ text, minutes });
       }
-      const later = raw.later.slice(0, 12).map((x) => cleanText(x, 160)).filter((x): x is string => Boolean(x));
-      const letGo = raw.letGo.slice(0, 12).map((x) => cleanText(x, 160)).filter((x): x is string => Boolean(x));
+      const later = raw.later
+        .slice(0, 12)
+        .map((x) => cleanText(x, 160))
+        .filter((x): x is string => Boolean(x));
+      const letGo = raw.letGo
+        .slice(0, 12)
+        .map((x) => cleanText(x, 160))
+        .filter((x): x is string => Boolean(x));
       return now.length || later.length || letGo.length ? { now, later, letGo } : null;
     }
     case "teach-back": {
@@ -215,7 +245,10 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
         .slice(0, TEACH_BACK_MAX_QUESTIONS)
         .map((q) => cleanText(q, 220))
         .filter((q): q is string => Boolean(q));
-      const gaps = raw.gaps.slice(0, 6).map((g) => cleanText(g, 200)).filter((g): g is string => Boolean(g));
+      const gaps = raw.gaps
+        .slice(0, 6)
+        .map((g) => cleanText(g, 200))
+        .filter((g): g is string => Boolean(g));
       return {
         questions,
         gaps,
@@ -225,7 +258,12 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
       };
     }
     case "practice-room": {
-      if (typeof raw.turn !== "number" || !Number.isInteger(raw.turn) || raw.turn < 1 || raw.turn > PRACTICE_MAX_TURNS) {
+      if (
+        typeof raw.turn !== "number" ||
+        !Number.isInteger(raw.turn) ||
+        raw.turn < 1 ||
+        raw.turn > PRACTICE_MAX_TURNS
+      ) {
         return null;
       }
       const reply = cleanText(raw.reply, 400);
@@ -238,13 +276,17 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
     }
     case "photo-to-plan": {
       const subject = cleanText(raw.subject, 120);
-      if (!subject || !Array.isArray(raw.dates) || !raw.dates.length || raw.dates.length > 20) return null;
+      if (!subject || !Array.isArray(raw.dates) || !raw.dates.length || raw.dates.length > 20)
+        return null;
       const dates = [];
       for (const item of raw.dates) {
         if (!isRecord(item)) return null;
         const title = cleanText(item.title, 120);
         if (!title || !isDateKey(item.date) || !Array.isArray(item.topics)) return null;
-        const topics = item.topics.slice(0, 15).map((t) => cleanText(t, 120)).filter((t): t is string => Boolean(t));
+        const topics = item.topics
+          .slice(0, 15)
+          .map((t) => cleanText(t, 120))
+          .filter((t): t is string => Boolean(t));
         dates.push({ title, date: item.date, topics });
       }
       return { subject, dates };
@@ -305,7 +347,8 @@ Deno.serve(async (req: Request) => {
   // Lovable AI Gateway: the key is managed automatically and stays on the server.
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   const textModel = Deno.env.get("AI_MODEL") ?? "openai/gpt-6.1-sol";
-  const model = body.feature === "photo-to-plan" ? Deno.env.get("AI_IMAGE_MODEL") ?? textModel : textModel;
+  const model =
+    body.feature === "photo-to-plan" ? (Deno.env.get("AI_IMAGE_MODEL") ?? textModel) : textModel;
   const endpoint = "https://ai.gateway.lovable.dev/v1/chat/completions";
 
   if (!apiKey || !model) {
@@ -316,8 +359,17 @@ Deno.serve(async (req: Request) => {
   const userContent =
     feature === "photo-to-plan"
       ? [
-          { type: "text", text: typeof body.note === "string" && body.note.trim() ? body.note.trim() : "Extract dates and topics." },
-          { type: "image_url", image_url: { url: `data:${String(body.mimeType)};base64,${String(body.imageBase64)}` } },
+          {
+            type: "text",
+            text:
+              typeof body.note === "string" && body.note.trim()
+                ? body.note.trim()
+                : "Extract dates and topics.",
+          },
+          {
+            type: "image_url",
+            image_url: { url: `data:${String(body.mimeType)};base64,${String(body.imageBase64)}` },
+          },
         ]
       : JSON.stringify(body);
 

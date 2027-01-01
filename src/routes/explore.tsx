@@ -53,17 +53,29 @@ function ExplorePage() {
     },
     [p, visible],
   );
-  const results = useMemo(() => (searching ? match(query, filter) : []), [filter, match, query, searching]);
+  const results = useMemo(
+    () => (searching ? match(query, filter) : []),
+    [filter, match, query, searching],
+  );
 
   // Lets an assistant built into the browser search this page the same way the search box and chips do.
   useWebMCP({
     name: "search_explore",
-    description: "Search the activities on the Explore page by text and filter chip, and show the results on the page.",
+    description:
+      "Search the activities on the Explore page by text and filter chip, and show the results on the page.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Text to search for. Omit or leave empty for no text search." },
-        filter: { type: "string", enum: filters.map((f) => f.id), description: "Filter chip: all (For you), quick (10 minutes or less), study, focus, saved, mine (my own)." },
+        query: {
+          type: "string",
+          description: "Text to search for. Omit or leave empty for no text search.",
+        },
+        filter: {
+          type: "string",
+          enum: filters.map((f) => f.id),
+          description:
+            "Filter chip: all (For you), quick (10 minutes or less), study, focus, saved, mine (my own).",
+        },
       },
     },
     async execute(args: { query?: unknown; filter?: unknown }) {
@@ -71,12 +83,16 @@ function ExplorePage() {
       const f = args.filter === undefined ? "all" : args.filter;
       if (typeof text !== "string") throw new Error("query must be text.");
       const chosen = filters.find((x) => x.id === f);
-      if (!chosen) throw new Error("filter must be one of: " + filters.map((x) => x.id).join(", ") + ".");
+      if (!chosen)
+        throw new Error("filter must be one of: " + filters.map((x) => x.id).join(", ") + ".");
       const found = match(text, chosen.id);
       setQuery(text);
       setFilter(chosen.id);
-      if (!text.trim() && chosen.id === "all") return "Search cleared. The page shows the life areas again.";
-      return found.length ? found.map((a) => `${a.id}: ${a.title} (${a.minutes} min)`).join("\n") : "No activities matched.";
+      if (!text.trim() && chosen.id === "all")
+        return "Search cleared. The page shows the life areas again.";
+      return found.length
+        ? found.map((a) => `${a.id}: ${a.title} (${a.minutes} min)`).join("\n")
+        : "No activities matched.";
     },
   });
 
