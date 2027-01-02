@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { ToolEmptyPreview } from "@/components/tools/ToolEmptyPreview";
 import { isAIFeaturesVisible } from "@/lib/ai/types";
 import { dayKey } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
@@ -299,6 +300,7 @@ export default function StudyRoom() {
         </View>
 
         {/* Exams list */}
+        {exams.length === 0 ? <ToolEmptyPreview toolId="study" /> : null}
         {exams.map((exam) => {
           const left = daysUntilExam(exam.date, today);
           return (

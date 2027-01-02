@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { ToolEmptyPreview } from "@/components/tools/ToolEmptyPreview";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useReduceMotion } from "@/lib/motion";
@@ -241,6 +242,7 @@ export default function ResetTool() {
           />
           <QuietButton label="Save reflection" icon="checkmark" onPress={saveReflection} />
 
+          {reflections.length === 0 ? <ToolEmptyPreview toolId="reset" /> : null}
           {reflections.map((ref) => (
             <View
               key={ref.id}

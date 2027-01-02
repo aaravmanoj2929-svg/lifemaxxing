@@ -14,13 +14,16 @@ import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { Week } from "@/components/Week";
+import { useRemainingToday } from "@/lib/ai/client";
 import { isAIFeaturesVisible } from "@/lib/ai/types";
+import { useAccount } from "@/lib/auth";
 import { formatChapterLabel, goalDeadlineText } from "@/lib/chapters";
-import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep } from "@/lib/engine";
+import { addDays, daysBetween, getReturnOffer, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
+import { impact, success, tick } from "@/lib/haptics";
 import { useComplete, useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { useEntrance } from "@/lib/motion";
-import { useRunHistory } from "@/lib/runs-store";
+import { useRunsState } from "@/lib/runs-store";
 import {
   addToPlan,
   dismissFreshStart,
@@ -61,7 +64,9 @@ export default function Today() {
   const enter = useEntrance("today");
   const c = useThemeColors();
   const burnt = useBurnt();
-  const runs = useRunHistory();
+  const account = useAccount();
+  const remainingToday = useRemainingToday();
+  const { runs } = useRunsState();
   const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [justFinishedTitle, setJustFinishedTitle] = useState<string | null>(null);
@@ -85,6 +90,7 @@ export default function Today() {
   }, [twoMinEndsAt]);
 
   const startTwoMinutes = (activityId: string) => {
+    impact();
     setTwoMinTargetId(activityId);
     setTwoMinEndsAt(Date.now() + TWO_MINUTES_SEC * 1000);
     setTwoMinLeft(TWO_MINUTES_SEC);
@@ -92,6 +98,7 @@ export default function Today() {
   };
 
   const stopTwoMinutes = () => {
+    tick();
     setTwoMinTargetId(null);
     setTwoMinEndsAt(null);
     setTwoMinLeft(TWO_MINUTES_SEC);
@@ -100,18 +107,21 @@ export default function Today() {
   const toggle = (id: string) => {
     const existing = d.doneToday.find((x) => x.activityId === id);
     if (existing) {
+      tick();
       undoCompletion(existing.id);
       setJustFinishedTitle(null);
       return;
     }
     const res = complete(id);
     if (res) {
+      success();
       setJustFinishedTitle(res.completion.title);
       if (twoMinTargetId === id) stopTwoMinutes();
     }
   };
 
   const swapTask = (oldId: string) => {
+    tick();
     const next = replaceInPlan(oldId, recentSwaps);
     if (!next) {
       toast.show({ message: "Nothing else fits right now" });
@@ -136,16 +146,14 @@ export default function Today() {
   const rawReturnOffer = getReturnOffer(p.completions, today, prefs.restDays, p.returnDismissedOn);
   const returnOffer = !freshStartOffer && rawReturnOffer && rawReturnOffer.missedDays >= 3 ? rawReturnOffer : null;
   const shortReturnTask = (freshStartOffer || returnOffer)
-    ? d.ranked.reduce<(typeof d.ranked)[number] | undefined>(
-        (best, item) => !best || item.activity.minutes < best.activity.minutes ? item : best,
-        undefined,
-      )?.activity
+    ? [...d.ranked].sort((a, b) => a.activity.minutes - b.activity.minutes)[0]?.activity
     : undefined;
   const shortcutTool = toolForArea(prefs.primary || "growth");
   const shortcutRecord = getLatestToolRecord(shortcutTool.id, p, runs);
   const hour = new Date().getHours();
+  const weekSet = new Set(weekKeys(today));
   const goalSessionsThisWeek = activeGoal
-    ? (d.completionIndex.weekByDomain.get(activeGoal.domain)?.count ?? 0)
+    ? p.completions.filter((x) => x.domain === activeGoal.domain && weekSet.has(x.date)).length
     : 0;
 
   const twoMinActivity = twoMinTargetId ? d.byId.get(twoMinTargetId) : undefined;
@@ -341,7 +349,7 @@ export default function Today() {
     if (!prefs.primary) return null;
     const domain = domainOf(p, prefs.primary);
     const goal = p.goals.find((g) => g.domain === prefs.primary && g.status === "active");
-    const count = (d.completionIndex.countByDomain.get(prefs.primary) ?? 0);
+    const count = p.completions.filter((x) => x.domain === prefs.primary).length;
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`Focus area: ${domain.name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id: domain.id } })} className="active:opacity-80">
         <DomainArt domain={domain} style={{ height: large ? 196 : 120 }} />
@@ -363,7 +371,7 @@ export default function Today() {
           <SectionTitle>Due for review</SectionTitle>
           {due.length ? (
             due.map((r, i) => {
-              const last = d.completionIndex.lastByActivity.get(r.activity.id);
+              const last = p.completions.filter((x) => x.activityId === r.activity.id).map((x) => x.date).sort().pop();
               return (
                 <Fragment key={r.activity.id}>
                   {i > 0 ? <View className="h-hairline bg-border" /> : null}
@@ -378,7 +386,7 @@ export default function Today() {
       );
     }
     if (kind === "athlete") {
-      const days = d.completionIndex.fitnessDays;
+      const days = new Set(p.completions.filter((x) => x.domain === "fitness").map((x) => x.date));
       let streakDays = 0;
       for (let i = 0; i < 14; i++) {
         if (days.has(addDays(today, -i))) streakDays++;
@@ -400,13 +408,14 @@ export default function Today() {
       );
     }
     if (kind === "creator") {
+      const week = new Set(weekKeys(today));
       const goals = p.goals.filter((g) => g.status === "active");
       return (
         <View style={{ gap: 12 }}>
           <SectionTitle action={{ label: "All goals", onPress: () => router.push("/goals") }}>Projects</SectionTitle>
           {goals.length ? (
             goals.map((g) => {
-              const n = (d.completionIndex.weekByDomain.get(g.domain)?.count ?? 0);
+              const n = p.completions.filter((x) => x.domain === g.domain && week.has(x.date)).length;
               return <Meter key={g.id} label={g.title} value={Math.min(n, g.perWeek)} max={g.perWeek} valueText={`${n} of ${g.perWeek} this week`} />;
             })
           ) : (
@@ -436,7 +445,7 @@ export default function Today() {
       );
     }
     if (kind === "explorer") {
-      const tried = new Set(d.completionIndex.lastByActivity.keys());
+      const tried = new Set(p.completions.map((x) => x.activityId));
       const fresh = d.ranked.filter((r) => !tried.has(r.activity.id) && !plan.includes(r.activity)).slice(0, 3);
       return (
         <View>
@@ -450,7 +459,8 @@ export default function Today() {
         </View>
       );
     }
-    const per = prefs.domains.map((id) => ({ id, minutes: (d.completionIndex.weekByDomain.get(id)?.minutes ?? 0) }));
+    const week = new Set(weekKeys(today));
+    const per = prefs.domains.map((id) => ({ id, minutes: p.completions.filter((x) => x.domain === id && week.has(x.date)).reduce((s, x) => s + x.minutes, 0) }));
     const top = Math.max(30, ...per.map((x) => x.minutes));
     const quiet = per.filter((x) => x.minutes === 0);
     return (
@@ -473,7 +483,7 @@ export default function Today() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
           {prefs.domains.map((id) => {
             const domain = domainOf(p, id);
-            const count = (d.completionIndex.countByDomain.get(id) ?? 0);
+            const count = p.completions.filter((x) => x.domain === id).length;
             return (
               <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${domain.name}, ${skillStep(count).name}`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id } })} style={{ width: 128, gap: 8 }} className="active:opacity-70">
                 <DomainArt domain={domain} rounded={16} style={{ width: 128, height: 128 }} />
@@ -713,6 +723,88 @@ export default function Today() {
           </Pressable>
         ) : null}
 
+        {/* 2.5 Prominent Quick helpers AI strip (always respects visibility switch & sign-in note) */}
+        {isAIFeaturesVisible() && !prefs.paused ? (
+          <Animated.View
+            entering={enter(1)}
+            className="mx-margin mt-inset overflow-hidden rounded-card bg-card"
+            style={{ borderWidth: 0.5, borderColor: c.border }}
+          >
+            <View
+              className="flex-row items-center justify-between px-inset pt-item pb-stack"
+              style={{ gap: 8 }}
+            >
+              <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+                QUICK HELPERS
+              </T>
+              {account.status === "signedIn" ? (
+                <T size={12} tone="muted" tabular>
+                  {remainingToday} left today
+                </T>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in to run AI helpers"
+                  onPress={() => {
+                    tick();
+                    router.push("/account");
+                  }}
+                  hitSlop={6}
+                  className="active:opacity-70"
+                >
+                  <T size={12} weight="600" tone="primary">
+                    Sign in to run
+                  </T>
+                </Pressable>
+              )}
+            </View>
+            {(
+              [
+                {
+                  route: "/ai/unstick" as const,
+                  title: "Unstick today",
+                  detail: "Turn a stuck step into something smaller",
+                  symbol: "sparkles" as const,
+                },
+                {
+                  route: "/ai/brain-dump" as const,
+                  title: "Brain dump",
+                  detail: "Sort a messy list into Now, Later, Let go",
+                  symbol: "list.bullet" as const,
+                },
+                {
+                  route: "/ai/goal-to-chapter" as const,
+                  title: "Goal to chapter",
+                  detail: "Draft editable steps from one goal",
+                  symbol: "flag" as const,
+                },
+              ] as const
+            ).map((helper, idx) => (
+              <Fragment key={helper.route}>
+                {idx > 0 ? <View className="ml-[54px] h-hairline bg-border" /> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${helper.title}. ${helper.detail}`}
+                  onPress={() => {
+                    tick();
+                    router.push(helper.route);
+                  }}
+                  className="min-h-[54px] flex-row items-center gap-item px-inset py-stack active:bg-secondary"
+                >
+                  <View className="h-[32px] w-[32px] items-center justify-center rounded-[10px] bg-secondary">
+                    <SymbolView {...symbolProps(helper.symbol)} size={16} tintColor={c.primary} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                    <T size={15} weight="600">{helper.title}</T>
+                    <T size={12.5} tone="muted" numberOfLines={1}>{helper.detail}</T>
+                  </View>
+                  <SymbolView {...symbolProps("chevron.right")} size={13} tintColor={c.mutedForeground} />
+                </Pressable>
+              </Fragment>
+            ))}
+          </Animated.View>
+        ) : null}
+
         {/* 3. Rest of today's list */}
         {restOfList.length > 0 && !prefs.paused ? (
           <Animated.View entering={enter(1)} className="mt-group px-margin">
@@ -770,20 +862,6 @@ export default function Today() {
                   icon="slider.horizontal.3"
                   onPress={() => router.push("/plan")}
                 />
-                {isAIFeaturesVisible() ? (
-                  <>
-                    <QuietButton
-                      label="Unstick today"
-                      icon="sparkles"
-                      onPress={() => router.push("/ai/unstick")}
-                    />
-                    <QuietButton
-                      label="Brain dump"
-                      icon="list.bullet"
-                      onPress={() => router.push("/ai/brain-dump")}
-                    />
-                  </>
-                ) : null}
               </View>
             </View>
 

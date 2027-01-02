@@ -18,6 +18,7 @@ import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
 import { RouteSvg } from "@/components/tools/RouteSvg";
+import { ToolEmptyPreview } from "@/components/tools/ToolEmptyPreview";
 import { readable } from "@/lib/layout";
 import { startScreenOffTracking, stopScreenOffTracking } from "@/lib/run-background-task";
 import {
@@ -419,9 +420,7 @@ export default function RunTracker() {
                   </T>
                 </View>
               ) : (
-                <T size={14} tone="muted">
-                  No saved runs yet. Routes stay strictly on this phone and are never uploaded.
-                </T>
+                <ToolEmptyPreview toolId="run" />
               )}
               <PrimaryButton label="Start" icon="play.fill" onPress={() => void handlePressStart()} />
             </View>
@@ -635,9 +634,7 @@ export default function RunTracker() {
                 Run history
               </T>
               {runs.length === 0 ? (
-                <T size={15} tone="muted">
-                  No runs saved yet. Start your first walk or run from Ready.
-                </T>
+                <ToolEmptyPreview toolId="run" />
               ) : (
                 runs.map((run) => (
                   <View

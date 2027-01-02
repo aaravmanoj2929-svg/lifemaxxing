@@ -8,6 +8,7 @@ import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Meter } from "@/components/native";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { ToolEmptyPreview } from "@/components/tools/ToolEmptyPreview";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import {
@@ -332,7 +333,9 @@ export default function MoneyPlanner() {
               </View>
             ))}
           </View>
-        ) : null}
+        ) : (
+          <ToolEmptyPreview toolId="money" />
+        )}
       </ScrollView>
     </View>
   );

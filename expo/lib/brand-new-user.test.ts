@@ -85,9 +85,13 @@ describe("brand-new user journey", () => {
     }
   });
 
-  test("onboarding has 3 screens with promise, never blocks Next, and Progress has no duplicate focus timer", () => {
+  test("onboarding has 5 focused screens with promise, never blocks Next, and Progress has no duplicate focus timer", () => {
     const onboarding = readFileSync(resolve(import.meta.dir, "../app/onboarding.tsx"), "utf8");
     expect(onboarding).toContain("Turn your goal into one small step you can do today.");
+    expect(onboarding).toContain('"explore-tools"');
+    expect(onboarding).toContain('"ai"');
+    expect(onboarding).toContain('"setup"');
+    expect(onboarding).toContain('"first-step"');
     expect(onboarding).toContain("unlocked");
     expect(onboarding).not.toContain("isStorySlideUnlocked");
 

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
+import { ToolEmptyPreview } from "@/components/tools/ToolEmptyPreview";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import {
@@ -173,6 +174,7 @@ export default function ProjectDesk() {
             <T size={15} tone="muted">
               Choose or write a goal to track its outcome, next action, checklist and focus timer here.
             </T>
+            <ToolEmptyPreview toolId="project" />
             <PrimaryButton label="Write a goal" icon="plus" onPress={() => router.push("/goal")} />
           </View>
         ) : (

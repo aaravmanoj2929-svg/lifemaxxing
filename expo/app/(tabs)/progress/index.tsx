@@ -125,11 +125,25 @@ export default function Progress() {
         {/* 1. This week first */}
         <View
           className="mb-inset rounded-card bg-card p-inset"
-          style={{ gap: 12, borderWidth: 0.5, borderColor: c.border }}
+          style={{
+            gap: 12,
+            borderWidth: 0.5,
+            borderColor: c.border,
+            ...(weekCompletions.length >= Math.max(1, p.prefs.sessionsPerWeek)
+              ? { borderTopWidth: 2, borderTopColor: c.primary }
+              : null),
+          }}
         >
-          <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
-            THIS WEEK
-          </T>
+          <View className="flex-row items-center justify-between" style={{ gap: 8 }}>
+            <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
+              THIS WEEK
+            </T>
+            {weekCompletions.length >= Math.max(1, p.prefs.sessionsPerWeek) ? (
+              <T size={12} weight="600" tone="primary">
+                Weekly target reached
+              </T>
+            ) : null}
+          </View>
           <View className="flex-row" style={{ gap: 12 }}>
             <View style={{ flex: 1, gap: 2 }}>
               <T size={28} display tabular style={{ color: burnt }}>
@@ -158,9 +172,33 @@ export default function Progress() {
               </T>
             </View>
           </View>
-          <T size={13} tone="muted">
-            {weekRestDays} rest {weekRestDays === 1 ? "day" : "days"} built in this week.
-          </T>
+          {weekCompletions.length === 0 ? (
+            <View style={{ gap: 8, borderTopWidth: 0.5, borderColor: c.border, paddingTop: 10 }}>
+              <T size={13.5} tone="muted">
+                Quiet week so far — one 2-minute step is plenty to begin.
+              </T>
+              <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/today")}
+                  className="min-h-[40px] justify-center rounded-control bg-secondary px-3 active:opacity-70"
+                >
+                  <T size={13} weight="600">Open Today</T>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/explore")}
+                  className="min-h-[40px] justify-center rounded-control bg-secondary px-3 active:opacity-70"
+                >
+                  <T size={13} weight="600">Explore quick steps</T>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <T size={13} tone="muted">
+              {weekRestDays} rest {weekRestDays === 1 ? "day" : "days"} built in this week.
+            </T>
+          )}
         </View>
 
         <Week stats={d.stats} today={today} target={p.prefs.sessionsPerWeek} density={p.prefs.density} height={132} />

@@ -1,6 +1,7 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,6 +22,7 @@ import {
   getShortTrueReason,
   type QuickTimeOption,
 } from "@/lib/explore-features";
+import { tick } from "@/lib/haptics";
 import { useDay } from "@/lib/hooks";
 import { readable, useColumns } from "@/lib/layout";
 import {
@@ -71,8 +73,27 @@ export default function Explore() {
   const [maxMinutes, setMaxMinutes] = useState<QuickTimeOption | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [showTip, setShowTip] = useState(false);
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem("lifemaxxing.explore.tip.v1")
+      .then((seen) => {
+        if (active && !seen) setShowTip(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dismissTip = () => {
+    tick();
+    setShowTip(false);
+    AsyncStorage.setItem("lifemaxxing.explore.tip.v1", "1").catch(() => {});
+  };
   const { columns, width: itemWidth } = useColumns(160);
   const searching = query.trim() !== "" || filter !== "all";
   const moreLikeThis = p.moreLikeThis ?? [];
@@ -85,6 +106,11 @@ export default function Explore() {
   const doneIds = useMemo(() => new Set(p.completions.map((x) => x.activityId)), [p.completions]);
 
   const visible = useMemo(() => d.all.filter((a) => isActivityRelevant(a, p.prefs)), [d.all, p.prefs]);
+
+  const timeMatchCount = useMemo(
+    () => (maxMinutes ? d.ranked.filter((r) => r.activity.minutes <= maxMinutes).length : d.ranked.length),
+    [d.ranked, maxMinutes],
+  );
 
   const picks = useMemo(() => {
     const base = maxMinutes ? d.ranked.filter((r) => r.activity.minutes <= maxMinutes) : d.ranked;
@@ -243,19 +269,54 @@ export default function Explore() {
   const ready = d.ranked[0]?.activity;
   const header = (
     <View style={{ gap: 18 }}>
+      {/* Dismissible first-visit cue card */}
+      {!searching && showTip ? (
+        <View
+          className="mx-margin flex-row items-start rounded-card bg-card p-inset"
+          style={{ gap: 10, borderWidth: 0.5, borderColor: c.border }}
+        >
+          <SymbolView {...symbolProps("lightbulb")} size={18} tintColor={c.primary} style={{ marginTop: 2 }} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <T size={14} weight="600">Shape your picks as you go</T>
+            <T size={13} tone="muted">
+              Tap the menu on any step for More like this, Not for me, or Too hard. Every activity also opens with a worked example.
+            </T>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss tip"
+            onPress={dismissTip}
+            hitSlop={8}
+            className="min-h-[36px] justify-center rounded-control bg-secondary px-3 active:opacity-70"
+          >
+            <T size={12.5} weight="600">Got it</T>
+          </Pressable>
+        </View>
+      ) : null}
+
       {/* I've got 5 / 15 / 30 minutes quick selector */}
       {!searching ? (
         <View className="px-margin" style={{ gap: 8 }}>
-          <T size={13} weight="600" tone="muted">
-            I&apos;ve got…
-          </T>
+          <View className="flex-row items-baseline justify-between" style={{ gap: 8 }}>
+            <T size={13} weight="600" tone="muted">
+              I&apos;ve got…
+            </T>
+            {maxMinutes ? (
+              <T size={12.5} tone="muted" tabular>
+                {timeMatchCount} {timeMatchCount === 1 ? "step fits" : "steps fit"} in {maxMinutes} min
+              </T>
+            ) : null}
+          </View>
           <View className="flex-row flex-wrap" style={{ gap: 8 }}>
             {QUICK_TIME_OPTIONS.map((mins) => (
               <Chip
                 key={mins}
                 label={`${mins} min`}
                 selected={maxMinutes === mins}
-                onPress={() => setMaxMinutes((prev) => (prev === mins ? null : mins))}
+                onPress={() => {
+                  tick();
+                  setMaxMinutes((prev) => (prev === mins ? null : mins));
+                }}
               />
             ))}
           </View>

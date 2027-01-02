@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ChapterMapSvg } from "@/components/ChapterMapSvg";
 import { GoogleButton } from "@/components/GoogleButton";
+import { AIHelpersShowcase } from "@/components/onboarding/AIHelpersShowcase";
+import { ExploreAndToolsDemo } from "@/components/onboarding/ExploreToolsDemo";
 import { MiniPhoneDemo } from "@/components/onboarding/MiniPhoneDemo";
 import {
   AmbientRingsSvg,
@@ -30,6 +32,7 @@ import { DarkCard, OnboardingBackdrop, SoftGlassDock } from "@/components/onboar
 import { Chip, DomainArt, PrimaryButton } from "@/components/parts";
 import { Slider } from "@/components/Slider";
 import { T } from "@/components/T";
+import { isAIFeaturesVisible } from "@/lib/ai/types";
 import { signInWithGoogle, useAccount } from "@/lib/auth";
 import { planMinutes } from "@/lib/engine";
 import { readable } from "@/lib/layout";
@@ -54,10 +57,10 @@ import {
   onboardingTokens,
   ThemeOverrideProvider,
 } from "@/lib/theme";
-import { tokenVars } from "@/lib/themes";
+import { themes, themeOrder, tokenVars } from "@/lib/themes";
 import { minutesText } from "@/lib/words";
 
-const TOTAL_SCREENS = 3;
+type ScreenKey = "promise" | "explore-tools" | "ai" | "setup" | "first-step";
 
 const hapticTap = () => {
   if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -77,7 +80,19 @@ export default function Onboarding() {
   const account = useAccount();
   const onboardingVars = useMemo(() => vars(tokenVars(onboardingTokens)), []);
 
-  const [screen, setScreen] = useState(0); // 0: Interactive story + mini phone, 1: Goal & time, 2: First step
+  const screens = useMemo<ScreenKey[]>(
+    () =>
+      isAIFeaturesVisible()
+        ? ["promise", "explore-tools", "ai", "setup", "first-step"]
+        : ["promise", "explore-tools", "setup", "first-step"],
+    [],
+  );
+  const totalScreens = screens.length;
+
+  const [stepIndex, setStepIndex] = useState(0);
+  const currentKey = screens[stepIndex] ?? "promise";
+  const isFinal = stepIndex === totalScreens - 1;
+
   const [name, setName] = useState(p.id === "me" ? p.prefs.name : "");
   const [goal, setGoal] = useState(
     p.id === "me" ? (p.goals.find((g) => g.status === "active")?.title ?? "") : "",
@@ -111,14 +126,14 @@ export default function Onboarding() {
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (screen > 0) {
-        setScreen((s) => s - 1);
+      if (stepIndex > 0) {
+        setStepIndex((s) => s - 1);
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [screen]);
+  }, [stepIndex]);
 
   const handleSkip = useCallback(() => {
     hapticTap();
@@ -128,19 +143,14 @@ export default function Onboarding() {
 
   const goBack = useCallback(() => {
     hapticTap();
-    setScreen((s) => Math.max(0, s - 1));
+    setStepIndex((s) => Math.max(0, s - 1));
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
 
   const goNext = useCallback(() => {
     hapticTap();
     Keyboard.dismiss();
-    if (screen === 0) {
-      setScreen(1);
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-      return;
-    }
-    if (screen === 1) {
+    if (currentKey === "setup") {
       const trimmedGoal = goal.trim();
       if (trimmedGoal) {
         applySimpleOnboarding({ name, goal: trimmedGoal, dailyMinutes });
@@ -148,14 +158,16 @@ export default function Onboarding() {
       } else {
         setPlanReady(false);
       }
-      setScreen(2);
+    }
+    if (!isFinal) {
+      setStepIndex((s) => Math.min(totalScreens - 1, s + 1));
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       return;
     }
     hapticSuccess();
     finishOnboarding();
     router.replace("/today");
-  }, [dailyMinutes, goal, name, screen]);
+  }, [currentKey, dailyMinutes, goal, isFinal, name, totalScreens]);
 
   const startFirstStep = useCallback((activityId?: string) => {
     hapticSuccess();
@@ -216,7 +228,9 @@ export default function Onboarding() {
   };
 
   const enterAnim = (delay = 0) =>
-    still ? undefined : FadeInDown.duration(420).delay(delay);
+    still ? undefined : FadeInDown.duration(400).delay(delay);
+
+  const wideLayout = isWide && currentKey === "promise";
 
   return (
     <ThemeOverrideProvider colors={onboardingTokens} scheme="dark" burntColor={ONBOARDING_BURNT}>
@@ -233,7 +247,7 @@ export default function Onboarding() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
-              screen === 0 && isWide
+              wideLayout
                 ? { width: "100%", maxWidth: 960, alignSelf: "center" }
                 : readable,
               {
@@ -244,7 +258,7 @@ export default function Onboarding() {
               },
             ]}
           >
-            {screen === 0 ? (
+            {currentKey === "promise" ? (
               <>
                 <View
                   style={
@@ -253,14 +267,9 @@ export default function Onboarding() {
                       : { gap: 20 }
                   }
                 >
-                  {/* Editorial narrative column */}
                   <Animated.View entering={enterAnim(0)} style={{ flex: isWide ? 1 : undefined, gap: 14 }}>
                     <View style={{ gap: 10 }}>
-                      <T
-                        size={12}
-                        weight="700"
-                        style={{ letterSpacing: 1.8, color: "#FFC899" }}
-                      >
+                      <T size={12} weight="700" style={{ letterSpacing: 1.8, color: "#FFC899" }}>
                         LIFEMAXXING
                       </T>
                       <T
@@ -283,7 +292,6 @@ export default function Onboarding() {
                       </T>
                     </View>
 
-                    {/* Personalize the live miniature phone right on Screen 1 */}
                     <View style={{ gap: 8 }}>
                       <T size={12} weight="700" style={{ letterSpacing: 1.2, color: "rgba(255, 224, 194, 0.80)" }}>
                         TRY A GOAL IN THE PREVIEW
@@ -327,9 +335,8 @@ export default function Onboarding() {
                     ) : null}
                   </Animated.View>
 
-                  {/* Realistic interactive miniature phone */}
                   <Animated.View
-                    entering={enterAnim(140)}
+                    entering={enterAnim(120)}
                     style={{ alignItems: "center", justifyContent: "center" }}
                   >
                     <MiniPhoneDemo
@@ -341,77 +348,78 @@ export default function Onboarding() {
                 </View>
 
                 {!isWide ? (
-                  <Animated.View entering={enterAnim(220)}>
+                  <Animated.View entering={enterAnim(200)}>
                     <DarkCard style={{ gap: 10, paddingVertical: 14 }}>
                       <MomentumCurveSvg activeStep={demoScene} />
                     </DarkCard>
                   </Animated.View>
                 ) : null}
-
-                {/* 3 concise value pillars + custom SVG transformation diagram */}
-                <Animated.View entering={enterAnim(280)}>
-                  <DarkCard strong style={{ gap: 14 }}>
-                    <OverwhelmToClaritySvg compact />
-                    <View style={{ gap: 10 }}>
-                      {[
-                        {
-                          n: "1",
-                          title: "Pick what matters",
-                          body: "One personal goal — type your own or tap an example.",
-                        },
-                        {
-                          n: "2",
-                          title: "Start with one doable step",
-                          body: "Matched to your time, with a 2-minute option on low-energy days.",
-                        },
-                        {
-                          n: "3",
-                          title: "Keep it private",
-                          body: "Everything stays on this device. Sign-in is always optional.",
-                        },
-                      ].map((item, idx) => (
-                        <View key={item.n}>
-                          {idx > 0 ? (
-                            <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.10)", marginBottom: 10 }} />
-                          ) : null}
-                          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-                            <View
-                              style={{
-                                width: 24,
-                                height: 24,
-                                borderRadius: 12,
-                                backgroundColor: "rgba(242, 140, 56, 0.24)",
-                                borderWidth: 1,
-                                borderColor: "rgba(255, 198, 148, 0.45)",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                marginTop: 1,
-                              }}
-                            >
-                              <T size={12} weight="700" style={{ color: "#FFE0C2" }}>
-                                {item.n}
-                              </T>
-                            </View>
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <T size={15} weight="600" style={{ color: "#FFFBF7" }}>
-                                {item.title}
-                              </T>
-                              <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
-                                {item.body}
-                              </T>
-                            </View>
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  </DarkCard>
-                </Animated.View>
               </>
-            ) : screen === 1 ? (
+            ) : currentKey === "explore-tools" ? (
               <>
                 <Animated.View entering={enterAnim(0)} style={{ gap: 8 }}>
                   <T size={12} weight="700" style={{ letterSpacing: 1.6, color: "#FFC899" }}>
-                    STEP 2 OF 3
+                    STEP {stepIndex + 1} OF {totalScreens}
+                  </T>
+                  <T
+                    size={32}
+                    display
+                    accessibilityRole="header"
+                    style={{
+                      color: "#FFFBF7",
+                      letterSpacing: -0.6,
+                      lineHeight: 37,
+                      textShadowColor: "rgba(0,0,0,0.35)",
+                      textShadowOffset: { width: 0, height: 2 },
+                      textShadowRadius: 8,
+                    }}
+                  >
+                    Explore & 6 everyday tools
+                  </T>
+                  <T size={16} style={{ color: "rgba(255, 245, 234, 0.90)", lineHeight: 22 }}>
+                    Tap a time slot or try any tool below to see what is built right in—with worked examples and no extra apps.
+                  </T>
+                </Animated.View>
+
+                <Animated.View entering={enterAnim(100)}>
+                  <ExploreAndToolsDemo />
+                </Animated.View>
+              </>
+            ) : currentKey === "ai" ? (
+              <>
+                <Animated.View entering={enterAnim(0)} style={{ gap: 8 }}>
+                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: "#FFC899" }}>
+                    STEP {stepIndex + 1} OF {totalScreens}
+                  </T>
+                  <T
+                    size={32}
+                    display
+                    accessibilityRole="header"
+                    style={{
+                      color: "#FFFBF7",
+                      letterSpacing: -0.6,
+                      lineHeight: 37,
+                      textShadowColor: "rgba(0,0,0,0.35)",
+                      textShadowOffset: { width: 0, height: 2 },
+                      textShadowRadius: 8,
+                    }}
+                  >
+                    6 optional AI helpers
+                  </T>
+                  <T size={16} style={{ color: "rgba(255, 245, 234, 0.90)", lineHeight: 22 }}>
+                    Tap any helper to preview how a messy thought becomes an editable plan. You stay in control—nothing saves silently.
+                  </T>
+                </Animated.View>
+
+                <Animated.View entering={enterAnim(100)}>
+                  <AIHelpersShowcase onSignInPress={() => router.push("/sign-in")} />
+                </Animated.View>
+              </>
+            ) : currentKey === "setup" ? (
+              <>
+                <Animated.View entering={enterAnim(0)} style={{ gap: 8 }}>
+                  <T size={12} weight="700" style={{ letterSpacing: 1.6, color: "#FFC899" }}>
+                    STEP {stepIndex + 1} OF {totalScreens}
                   </T>
                   <T
                     size={32}
@@ -515,12 +523,39 @@ export default function Onboarding() {
                     </View>
                   </DarkCard>
                 </Animated.View>
+
+                <Animated.View entering={enterAnim(200)}>
+                  <DarkCard style={{ gap: 10 }}>
+                    <T size={12} weight="700" style={{ letterSpacing: 1.2, color: "#FFC899" }}>
+                      BUILT FOR REAL LIFE
+                    </T>
+                    <T size={13.5} style={{ color: "rgba(255, 240, 224, 0.86)", lineHeight: 19 }}>
+                      Rest days never break your streak. Swap any step, lighten a busy day, or take a fresh start anytime. Personalize later in Profile → Appearance ({themeOrder.length} themes, Larger Text & Reduce Motion).
+                    </T>
+                    <View style={{ flexDirection: "row", gap: 6, paddingTop: 2 }}>
+                      {themeOrder.map((id) => (
+                        <View
+                          key={id}
+                          accessibilityLabel={`${themes[id].name} theme swatch`}
+                          style={{
+                            width: 18,
+                            height: 18,
+                            borderRadius: 9,
+                            backgroundColor: themes[id].light.primary,
+                            borderWidth: 1.5,
+                            borderColor: "rgba(255,255,255,0.4)",
+                          }}
+                        />
+                      ))}
+                    </View>
+                  </DarkCard>
+                </Animated.View>
               </>
             ) : (
               <>
                 <Animated.View entering={enterAnim(0)} style={{ gap: 8 }}>
                   <T size={12} weight="700" style={{ letterSpacing: 1.6, color: "#FFC899" }}>
-                    STEP 3 OF 3
+                    STEP {stepIndex + 1} OF {totalScreens}
                   </T>
                   <T
                     size={32}
@@ -620,7 +655,7 @@ export default function Onboarding() {
                     {account.status === "signedIn" ? (
                       <>
                         <T size={18} display style={{ color: ONBOARDING_BURNT }}>
-                          Signed in
+                          Signed in · AI helpers unlocked
                         </T>
                         <T size={14} style={{ color: "rgba(255, 240, 224, 0.84)" }}>
                           {account.email || "Your account"}
@@ -629,10 +664,10 @@ export default function Onboarding() {
                     ) : (
                       <>
                         <T size={17} display style={{ color: ONBOARDING_BURNT }}>
-                          Save with an account (optional)
+                          Sign in to unlock the 6 AI helpers (optional)
                         </T>
                         <T size={13} style={{ color: "rgba(255, 240, 224, 0.78)" }}>
-                          Your goal and steps already stay safely on this phone.
+                          Your goals, tools and progress stay safely on this phone either way, and you can export CSV/JSON anytime.
                         </T>
                         <GoogleButton onPress={google} disabled={authBusy} />
                         <Pressable
@@ -685,7 +720,7 @@ export default function Onboarding() {
             />
             <View
               style={[
-                screen === 0 && isWide
+                wideLayout
                   ? { width: "100%", maxWidth: 960, alignSelf: "center" }
                   : readable,
                 { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
@@ -693,18 +728,18 @@ export default function Onboarding() {
             >
               <View
                 accessibilityRole="progressbar"
-                accessibilityLabel={`Step ${screen + 1} of ${TOTAL_SCREENS}`}
-                accessibilityValue={{ min: 1, max: TOTAL_SCREENS, now: screen + 1 }}
+                accessibilityLabel={`Step ${stepIndex + 1} of ${totalScreens}`}
+                accessibilityValue={{ min: 1, max: totalScreens, now: stepIndex + 1 }}
                 style={{ flex: 1, flexDirection: "row", gap: 6 }}
               >
-                {[0, 1, 2].map((i) => (
+                {screens.map((key, i) => (
                   <View
-                    key={i}
+                    key={key}
                     style={{
                       flex: 1,
                       height: 4,
                       borderRadius: 2,
-                      backgroundColor: i <= screen ? "#FFE0C2" : "rgba(255, 255, 255, 0.24)",
+                      backgroundColor: i <= stepIndex ? "#FFE0C2" : "rgba(255, 255, 255, 0.24)",
                     }}
                   />
                 ))}
@@ -726,12 +761,12 @@ export default function Onboarding() {
           {!keyboardOpen ? (
             <SoftGlassDock
               bottomInset={insets.bottom}
-              showBack={screen > 0}
+              showBack={stepIndex > 0}
               onBack={goBack}
-              isFinal={screen === 2}
+              isFinal={isFinal}
               unlocked
-              hint={`${screen + 1} of ${TOTAL_SCREENS}`}
-              nextLabel={screen === 2 ? "Open Today" : "Next"}
+              hint={`${stepIndex + 1} of ${totalScreens}`}
+              nextLabel={isFinal ? "Open Today" : "Next"}
               onNext={goNext}
             />
           ) : null}
