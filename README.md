@@ -109,9 +109,11 @@ for the per-user daily quota. Configure these server-side secrets in the
 managed deployment environment before enabling live AI
 
 - `AI_QUOTA_REDIS_URL` — the HTTPS REST endpoint for the Redis database
-- `AI_QUOTA_REDIS_TOKEN` — a token with permission to run EVAL, GET, INCR and EXPIRE
+- `AI_QUOTA_REDIS_TOKEN` — a token with permission to run EVAL, GET, INCR, DECR, EXPIRE, EXISTS, SET and DEL
 - `LOVABLE_API_KEY` — the managed Lovable gateway credential
 
 The function returns an unavailable response when the shared limiter is
 unconfigured or unreachable. Keep all three values out of client builds and Git.
 The counter uses a hashed user identifier and expires after two days.
+Failed gateway requests release their reservation when Redis is reachable. After
+setting the secrets, redeploy the `ai` function and check a signed-in request.

@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
@@ -11,6 +11,7 @@ import { useAccount } from "@/lib/auth";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
 import { clearAllRuns } from "@/lib/runs-store";
+import { clearSavedScans } from "@/lib/ai/scans-store";
 import { sampleOrder } from "@/lib/samples";
 import { domainOf, eraseMine, resetExamples, resetMyProgress, switchProfile, useAppState } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
@@ -159,8 +160,14 @@ export default function ProfileTab() {
               <QuietButton
                 destructive
                 label={confirm === "erase" ? "Erase" : "Clear"}
-                onPress={() => {
+                onPress={async () => {
                   if (confirm === "erase") {
+                    try {
+                      await clearSavedScans();
+                    } catch {
+                      Alert.alert("Could not erase saved checklists", "Please try erasing your profile again.");
+                      return;
+                    }
                     clearAllRuns();
                     eraseMine();
                     router.replace("/onboarding");

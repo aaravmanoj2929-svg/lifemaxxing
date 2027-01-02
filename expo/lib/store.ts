@@ -34,7 +34,6 @@ import type {
 } from "./types";
 
 const KEY = "lifemaxxing.state.v1";
-const RUNS_KEY = "lifemaxxing.runs.v1";
 
 let state: AppState = { onboarded: false, activeId: "scholar", profiles: makeSamples() };
 let ready = false;
@@ -719,7 +718,6 @@ export function resetExamples() {
 export function eraseMine() {
   const { me: _gone, ...rest } = state.profiles;
   commit({ onboarded: false, activeId: "scholar", profiles: rest });
-  AsyncStorage.removeItem(RUNS_KEY).catch(() => {});
 }
 
 export function resetMyProgress() {
@@ -747,5 +745,4 @@ export function resetMyProgress() {
       freshStartDismissedOn: undefined,
     }),
   );
-  AsyncStorage.removeItem(RUNS_KEY).catch(() => {});
 }

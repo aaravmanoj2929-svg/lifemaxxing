@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
+
+import { useCountdown } from "@/hooks/use-countdown";
 
 import {
   Chip,
@@ -12,6 +14,7 @@ import {
   WeekChart,
 } from "@/components/lifemaxxing/primitives";
 import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
+import { summarizeCompletions } from "@/lib/completion-summary";
 import { addDays, keyToDate, milestones, skillStep, weekKeys } from "@/lib/engine";
 import { useDay } from "@/lib/hooks";
 import { AppIcon } from "@/lib/icons";
@@ -38,11 +41,14 @@ function ProgressPage() {
   const { p, today } = d;
   const data = p.prefs.density === "data";
 
-  const marks = useMemo(() => {
+  const summary = useMemo(() => summarizeCompletions(p.completions, today), [p.completions, today]);
+  const marks = summary.minutesByDay;
+  const healthMinutes = useMemo(() => {
     const per = new Map<string, number>();
-    for (const x of p.completions) per.set(x.date, (per.get(x.date) ?? 0) + x.minutes);
+    for (const log of p.healthLogs ?? [])
+      per.set(log.date, (per.get(log.date) ?? 0) + (log.minutes ?? 0));
     return per;
-  }, [p.completions]);
+  }, [p.healthLogs]);
 
   const calendarDays = useMemo(() => {
     return Array.from({ length: 28 }, (_, i) => addDays(today, i - 27));
@@ -50,34 +56,19 @@ function ProgressPage() {
 
   const ms = milestones(p.completions, p.reviews.length, today);
   const recent = [...p.completions].sort((a, b) => b.at - a.at).slice(0, 8);
-  const areas = [...new Set([...p.prefs.domains, ...p.completions.map((x) => x.domain)])];
-  const totalMinutes = p.completions.reduce((s, x) => s + x.minutes, 0);
+  const areas = [...new Set([...p.prefs.domains, ...summary.countByDomain.keys()])];
+  const totalMinutes = summary.totalMinutes;
 
-  const [pomodoroSeconds, setPomodoroSeconds] = useState(25 * 60);
-  const [pomodoroRunning, setPomodoroRunning] = useState(false);
   const [pomodoroSessions, setPomodoroSessions] = useState(0);
+  const pomodoro = useCountdown(25 * 60, () => {
+    setPomodoroSessions((count) => count + 1);
+    toast("Focus block finished! Log it to XP when ready.");
+  });
+  const { seconds: pomodoroSeconds, running: pomodoroRunning } = pomodoro;
   const [logOpen, setLogOpen] = useState(false);
   const [logKind, setLogKind] = useState<HealthLogKind>("movement");
   const [logMinutes, setLogMinutes] = useState("20");
   const [logNote, setLogNote] = useState("");
-
-  useEffect(() => {
-    if (!pomodoroRunning) return;
-    const timer = window.setInterval(
-      () =>
-        setPomodoroSeconds((value) => {
-          if (value <= 1) {
-            setPomodoroRunning(false);
-            setPomodoroSessions((count) => count + 1);
-            toast("Focus block finished! Log it to XP when ready.");
-            return 25 * 60;
-          }
-          return value - 1;
-        }),
-      1000,
-    );
-    return () => window.clearInterval(timer);
-  }, [pomodoroRunning]);
 
   const timerLabel =
     String(Math.floor(pomodoroSeconds / 60)).padStart(2, "0") +
@@ -157,17 +148,14 @@ function ProgressPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setPomodoroRunning((v) => !v)}
+                onClick={pomodoro.toggle}
                 className="min-h-[42px] rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground cursor-pointer"
               >
                 {pomodoroRunning ? "Pause" : "Start"}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setPomodoroRunning(false);
-                  setPomodoroSeconds(25 * 60);
-                }}
+                onClick={pomodoro.reset}
                 className="min-h-[42px] rounded-xl bg-secondary px-4 text-sm font-semibold text-foreground cursor-pointer"
               >
                 Reset
@@ -206,11 +194,7 @@ function ProgressPage() {
         </p>
         <div className="grid grid-cols-7 items-end gap-2 pt-2" style={{ height: 118 }}>
           {weekKeys(today).map((key) => {
-            const minutes =
-              p.completions.filter((x) => x.date === key).reduce((sum, x) => sum + x.minutes, 0) +
-              (p.healthLogs ?? [])
-                .filter((x) => x.date === key)
-                .reduce((sum, x) => sum + (x.minutes ?? 0), 0);
+            const minutes = (marks.get(key) ?? 0) + (healthMinutes.get(key) ?? 0);
             return (
               <div key={key} className="flex flex-col items-center justify-end gap-1.5">
                 <div
@@ -261,7 +245,7 @@ function ProgressPage() {
         <SectionTitle>Skill paths</SectionTitle>
         <div className="divide-y divide-border rounded-[20px] border border-border bg-card px-5">
           {areas.map((id) => {
-            const count = p.completions.filter((x) => x.domain === id).length;
+            const count = summary.countByDomain.get(id) ?? 0;
             const s = skillStep(count);
             return (
               <Link

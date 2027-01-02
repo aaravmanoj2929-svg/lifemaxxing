@@ -98,15 +98,14 @@ export default function Progress() {
     }
   };
 
-  const thisWeekKeys = new Set(weekKeys(today));
-  const weekCompletions = p.completions.filter((x) => thisWeekKeys.has(x.date));
-  const weekActiveMinutes = weekCompletions.reduce((sum, x) => sum + x.minutes, 0);
-  const weekRestDays = 7 - new Set(weekCompletions.map((x) => x.date)).size;
+  const weekCount = d.stats.reduce((sum, day) => sum + day.count, 0);
+  const weekActiveMinutes = d.stats.reduce((sum, day) => sum + day.minutes, 0);
+  const weekRestDays = d.stats.filter((day) => day.count === 0).length;
 
   const activeGoal = d.activeGoal;
   const deadlineLabel = goalDeadlineText(activeGoal?.deadline, today);
   const goalSessionsThisWeek = activeGoal
-    ? weekCompletions.filter((x) => x.domain === activeGoal.domain).length
+    ? (d.completionIndex.weekByDomain.get(activeGoal.domain)?.count ?? 0)
     : 0;
 
   const studyLogs = p.completions.filter((x) => x.domain === "academics" || x.source?.kind === "study");
@@ -132,7 +131,7 @@ export default function Progress() {
             gap: 12,
             borderWidth: 0.5,
             borderColor: c.border,
-            ...(weekCompletions.length >= Math.max(1, p.prefs.sessionsPerWeek)
+            ...(weekCount >= Math.max(1, p.prefs.sessionsPerWeek)
               ? { borderTopWidth: 2, borderTopColor: c.primary }
               : null),
           }}
@@ -141,7 +140,7 @@ export default function Progress() {
             <T size={12} weight="700" style={{ letterSpacing: 1.4, color: burnt }}>
               THIS WEEK
             </T>
-            {weekCompletions.length >= Math.max(1, p.prefs.sessionsPerWeek) ? (
+            {weekCount >= Math.max(1, p.prefs.sessionsPerWeek) ? (
               <T size={12} weight="600" tone="primary">
                 Weekly target reached
               </T>
@@ -150,10 +149,10 @@ export default function Progress() {
           <View className="flex-row" style={{ gap: 12 }}>
             <View style={{ flex: 1, gap: 2 }}>
               <T size={28} display tabular style={{ color: burnt }}>
-                {weekCompletions.length}
+                {weekCount}
               </T>
               <T size={13} tone="muted">
-                {weekCompletions.length === 1 ? "Step" : "Steps"}
+                {weekCount === 1 ? "Step" : "Steps"}
               </T>
             </View>
             <View style={{ width: 0.5, backgroundColor: c.border }} />
@@ -175,7 +174,7 @@ export default function Progress() {
               </T>
             </View>
           </View>
-          {weekCompletions.length === 0 ? (
+          {weekCount === 0 ? (
             <View style={{ gap: 8, borderTopWidth: 0.5, borderColor: c.border, paddingTop: 10 }}>
               <T size={13.5} tone="muted">
                 Quiet week so far — one 2-minute step is plenty to begin.

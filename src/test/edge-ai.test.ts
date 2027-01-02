@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { consumeSharedQuota } from "../../supabase/functions/ai/quota";
+import { consumeSharedQuota, refundSharedQuota } from "../../supabase/functions/ai/quota";
 import {
   MAX_BODY_BYTES,
   payloadSafetyText,
@@ -83,6 +83,35 @@ describe("AI request validation", () => {
 });
 
 describe("shared AI quota", () => {
+  it("reserves and releases the same counter and reservation keys", async () => {
+    const commands: string[][] = [];
+    const fetcher = (async (_url: unknown, options?: RequestInit) => {
+      commands.push(JSON.parse(String(options?.body)) as string[]);
+      return Response.json({ result: 1 });
+    }) as typeof fetch;
+    expect(
+      await consumeSharedQuota(
+        "user",
+        "2027-01-01",
+        10,
+        "https://redis.test",
+        "token",
+        fetcher,
+        "request",
+      ),
+    ).toEqual({ allowed: true, remaining: 9 });
+    expect(
+      await refundSharedQuota(
+        "user",
+        "2027-01-01",
+        "request",
+        "https://redis.test",
+        "token",
+        fetcher,
+      ),
+    ).toBe(true);
+    expect(commands[0]!.slice(2, 5)).toEqual(commands[1]!.slice(2, 5));
+  });
   it("handles allowed, exhausted and unavailable counters", async () => {
     const mock = (result: unknown) => vi.fn(async () => Response.json({ result })) as typeof fetch;
     expect(
