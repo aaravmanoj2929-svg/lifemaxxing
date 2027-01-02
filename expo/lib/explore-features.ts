@@ -17,7 +17,7 @@ export function getShortTrueReason(
   scored: Scored,
   prefs: Prefs,
   domainName: (id: string) => string,
-  opts: { moreLikeThisIds?: string[]; doneIds?: Set<string>; maxMinutes?: number } = {},
+  opts: { moreLikeThisIds?: string[]; doneIds?: Pick<Set<string>, "has">; maxMinutes?: number } = {},
 ): string {
   const { activity } = scored;
   if (opts.maxMinutes && activity.minutes <= opts.maxMinutes) {

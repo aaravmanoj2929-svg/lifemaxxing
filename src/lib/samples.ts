@@ -96,13 +96,23 @@ export function emptyProfile(id: string, prefs: Prefs, sample = false): Profile 
   };
 }
 
+const domainNames = new WeakMap<Profile["customDomains"], (id: string) => string>();
+function domainNameFor(custom: Profile["customDomains"]) {
+  let name = domainNames.get(custom);
+  if (!name) {
+    name = (id) => getDomain(id, custom).short;
+    domainNames.set(custom, name);
+  }
+  return name;
+}
+
 export const ctxFor = (p: Profile, today: string): Ctx => ({
   prefs: p.prefs,
   completions: p.completions,
   favourites: p.favourites,
   dismissed: p.dismissed,
   today,
-  domainName: (id) => getDomain(id, p.customDomains).short,
+  domainName: domainNameFor(p.customDomains),
 });
 
 function seeded(seed: number) {

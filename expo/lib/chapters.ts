@@ -1,4 +1,5 @@
 import { daysBetween } from "./engine";
+import { getCompletionHistory } from "./completion-history";
 import type { ChapterKeepsake, ChapterLength, ChapterState, Completion, Goal } from "./types";
 
 export const DEFAULT_CHAPTER_LENGTH: ChapterLength = 10;
@@ -24,13 +25,21 @@ export function normalizeChapterLength(value?: number): ChapterLength {
  * Returns chronologically ordered unique completions linked to `goalId`.
  * Never counts the same completion id or tool `source` twice.
  */
-export function dedupeLinkedCompletions(completions: Completion[], goalId: string): Completion[] {
+const linkedCache = new WeakMap<Completion[], Map<string, Completion[]>>();
+
+function linkedCompletions(completions: Completion[], goalId: string): Completion[] {
+  let byGoal = linkedCache.get(completions);
+  const cached = byGoal?.get(goalId);
+  if (cached) return cached;
+  if (!byGoal) {
+    byGoal = new Map();
+    linkedCache.set(completions, byGoal);
+  }
   const seenIds = new Set<string>();
   const seenSources = new Set<string>();
   const filtered: Completion[] = [];
 
-  for (const c of completions) {
-    if (c.goalId !== goalId) continue;
+  for (const c of getCompletionHistory(completions).byGoal.get(goalId) ?? []) {
     if (seenIds.has(c.id)) continue;
     const sourceKey = c.source ? `${c.source.kind}:${c.source.id}` : null;
     if (sourceKey && seenSources.has(sourceKey)) continue;
@@ -39,7 +48,13 @@ export function dedupeLinkedCompletions(completions: Completion[], goalId: strin
     filtered.push(c);
   }
 
-  return filtered.sort((a, b) => a.at - b.at || a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  filtered.sort((a, b) => a.at - b.at || a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  byGoal.set(goalId, filtered);
+  return filtered;
+}
+
+export function dedupeLinkedCompletions(completions: Completion[], goalId: string): Completion[] {
+  return [...linkedCompletions(completions, goalId)];
 }
 
 /**
@@ -48,7 +63,7 @@ export function dedupeLinkedCompletions(completions: Completion[], goalId: strin
  */
 export function getGoalChapterState(goal: Goal, completions: Completion[]): ChapterState {
   const chapterLength = normalizeChapterLength(goal.chapterLength);
-  const linked = dedupeLinkedCompletions(completions, goal.id);
+  const linked = linkedCompletions(completions, goal.id);
   const totalLinked = linked.length;
   const completedChapters = Math.floor(totalLinked / chapterLength);
   const chapterNumber = completedChapters + 1;
@@ -77,11 +92,20 @@ export function formatChapterLabel(state: Pick<ChapterState, "chapterNumber" | "
  * Because keepsakes are derived from deduplicated linked completions, undo and
  * chapter length changes stay exact without orphan cards or lost progress.
  */
+const keepsakeCache = new WeakMap<Goal[], WeakMap<Completion[], ChapterKeepsake[]>>();
+
 export function getChapterKeepsakes(goals: Goal[], completions: Completion[]): ChapterKeepsake[] {
+  let cache = keepsakeCache.get(goals);
+  const cached = cache?.get(completions);
+  if (cached) return cached;
+  if (!cache) {
+    cache = new WeakMap();
+    keepsakeCache.set(goals, cache);
+  }
   const keepsakes: ChapterKeepsake[] = [];
   for (const goal of goals) {
     const chapterLength = normalizeChapterLength(goal.chapterLength);
-    const linked = dedupeLinkedCompletions(completions, goal.id);
+    const linked = linkedCompletions(completions, goal.id);
     const count = Math.floor(linked.length / chapterLength);
     for (let ch = 1; ch <= count; ch++) {
       const slice = linked.slice((ch - 1) * chapterLength, ch * chapterLength);
@@ -99,7 +123,9 @@ export function getChapterKeepsakes(goals: Goal[], completions: Completion[]): C
       });
     }
   }
-  return keepsakes.sort((a, b) => b.completedOn.localeCompare(a.completedOn) || b.chapterNumber - a.chapterNumber);
+  keepsakes.sort((a, b) => b.completedOn.localeCompare(a.completedOn) || b.chapterNumber - a.chapterNumber);
+  cache.set(completions, keepsakes);
+  return keepsakes;
 }
 
 /** Resolves which active goal should receive a completion for `domain`. */

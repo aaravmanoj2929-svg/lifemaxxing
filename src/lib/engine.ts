@@ -1,4 +1,6 @@
 import { spacedDomains } from "./domains";
+import { getCompletionHistory } from "./completion-history";
+import { getActivityIndex } from "./activity-catalog";
 import type { Activity, Completion, Level, Prefs } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -65,6 +67,15 @@ export function streak(days: Iterable<string>, today: string, rest = 2): number 
   return count;
 }
 
+const streakCache = new WeakMap<Completion[], { today: string; rest: number; value: number }>();
+export function completionStreak(completions: Completion[], today: string, rest = 2): number {
+  const cached = streakCache.get(completions);
+  if (cached?.today === today && cached.rest === rest) return cached.value;
+  const value = streak(getCompletionHistory(completions).dates, today, rest);
+  streakCache.set(completions, { today, rest, value });
+  return value;
+}
+
 export type Ctx = {
   prefs: Prefs;
   completions: Completion[];
@@ -88,8 +99,11 @@ export function minutesForDay(prefs: Prefs, today: string): number {
 }
 
 /** Safety-first relevance gate shared by Today, Explore, Surprise me and plan building. */
-export function isActivityRelevant(a: Activity, prefs: Prefs): boolean {
-  const chosen = new Set(prefs.domains);
+export function isActivityRelevant(
+  a: Activity,
+  prefs: Prefs,
+  chosen: ReadonlySet<string> = new Set(prefs.domains),
+): boolean {
   if (!prefs.showAllActivities && chosen.size && !chosen.has(a.domain)) return false;
   if (
     a.audience?.lifeStages?.length &&
@@ -113,20 +127,18 @@ export function isActivityRelevant(a: Activity, prefs: Prefs): boolean {
 }
 
 /** Rule-based and explainable: every score part is something the person told the app or did in it. */
-export function rank(all: Activity[], ctx: Ctx): Scored[] {
+function computeRank(all: Activity[], ctx: Ctx): Scored[] {
   const { prefs, today } = ctx;
   const dismissed = new Set(ctx.dismissed);
   const favourites = new Set(ctx.favourites);
   const dailyMinutes = minutesForDay(prefs, today);
-  const lastDone = new Map<string, string>();
-  for (const c of ctx.completions) {
-    const prev = lastDone.get(c.activityId);
-    if (!prev || prev < c.date) lastDone.set(c.activityId, c.date);
-  }
+  const chosen = new Set(prefs.domains);
+  const { lastByActivity: lastDone } = getCompletionHistory(ctx.completions);
+  const gaps = new Map<string, number>();
   const out: Scored[] = [];
   for (const a of all) {
     if (dismissed.has(a.id)) continue;
-    if (!isActivityRelevant(a, prefs)) continue;
+    if (!isActivityRelevant(a, prefs, chosen)) continue;
     if (a.minutes > dailyMinutes) continue;
     const why: string[] = [];
     let score = 0;
@@ -159,7 +171,11 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
     else score -= 12 * (a.effort - prefs.effort);
 
     const last = lastDone.get(a.id);
-    const gap = last ? daysBetween(last, today) : null;
+    let gap: number | null = null;
+    if (last) {
+      gap = gaps.get(last) ?? daysBetween(last, today);
+      gaps.set(last, gap);
+    }
     if (gap !== null && gap <= 1) score -= 30;
     else if (gap !== null && gap >= 3 && spacedDomains.has(a.domain)) {
       score += 9;
@@ -194,13 +210,33 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
   return out.sort((x, y) => y.score - x.score || x.activity.id.localeCompare(y.activity.id));
 }
 
+const rankCache = new WeakMap<Activity[], { ctx: Ctx; result: Scored[] }>();
+/** Reuse rankings across planning, swaps and screen renders while inputs are unchanged. */
+export function rank(all: Activity[], ctx: Ctx): Scored[] {
+  const cached = rankCache.get(all);
+  const old = cached?.ctx;
+  if (
+    old &&
+    old.prefs === ctx.prefs &&
+    old.completions === ctx.completions &&
+    old.favourites === ctx.favourites &&
+    old.dismissed === ctx.dismissed &&
+    old.today === ctx.today &&
+    old.domainName === ctx.domainName
+  )
+    return cached!.result;
+  const result = computeRank(all, ctx);
+  rankCache.set(all, { ctx: { ...ctx }, result });
+  return result;
+}
+
 export function buildPlan(
   all: Activity[],
   ctx: Ctx,
   opts: { keep?: string[]; lighter?: boolean } = {},
 ): string[] {
   const keep = opts.keep ?? [];
-  const byId = new Map(all.map((a) => [a.id, a]));
+  const byId = getActivityIndex(all);
   const budget = Math.round(minutesForDay(ctx.prefs, ctx.today) * (opts.lighter ? 0.5 : 1));
   const cap = opts.lighter ? 2 : 5;
   const perDomain = ctx.prefs.domains.length <= 1 ? 3 : 2;
@@ -222,14 +258,16 @@ export function buildPlan(
     count.set(a.domain, (count.get(a.domain) ?? 0) + 1);
   }
   if (!plan.length && ranked.length) {
-    const shortest = [...ranked].sort((x, y) => x.activity.minutes - y.activity.minutes)[0];
+    const shortest = ranked.reduce((best, item) =>
+      item.activity.minutes < best.activity.minutes ? item : best,
+    );
     if (shortest) plan.push(shortest.activity.id);
   }
   return plan;
 }
 
 export const planMinutes = (ids: string[], all: Activity[]) => {
-  const byId = new Map(all.map((a) => [a.id, a]));
+  const byId = getActivityIndex(all);
   return ids.reduce((s, id) => s + (byId.get(id)?.minutes ?? 0), 0);
 };
 
@@ -273,18 +311,16 @@ export type Milestone = {
   earned: boolean;
 };
 export function milestones(completions: Completion[], reviews: number, today: string): Milestone[] {
-  const days = [...new Set(completions.map((c) => c.date))].sort();
-  const areas = new Set(completions.map((c) => c.domain));
+  const { dates: days, countByDomain: perArea, xp } = getCompletionHistory(completions);
   let returned = false;
   for (let i = 1; i < days.length; i++) {
     const prev = days[i - 1];
     const cur = days[i];
     if (prev && cur && daysBetween(prev, cur) >= 5) returned = true;
   }
-  const perArea = new Map<string, number>();
-  for (const c of completions) perArea.set(c.domain, (perArea.get(c.domain) ?? 0) + 1);
-  const best = Math.max(0, ...perArea.values());
-  const lvl = levelFor(totalXp(completions)).level;
+  let best = 0;
+  for (const count of perArea.values()) best = Math.max(best, count);
+  const lvl = levelFor(xp).level;
   const m = (
     id: string,
     title: string,
@@ -295,7 +331,7 @@ export function milestones(completions: Completion[], reviews: number, today: st
   return [
     m("first", "First step", "Finish your first activity", "flag", completions.length >= 1),
     m("ten", "Ten done", "Finish ten activities", "checkmark.circle", completions.length >= 10),
-    m("areas", "Wide view", "Practise three different areas", "square.grid.2x2", areas.size >= 3),
+    m("areas", "Wide view", "Practise three different areas", "square.grid.2x2", perArea.size >= 3),
     m(
       "week",
       "Seven active days",
@@ -313,7 +349,7 @@ export function milestones(completions: Completion[], reviews: number, today: st
       "Steady run",
       "Keep a ten-day run going, rest days included",
       "flame",
-      streak(days, today) >= 10,
+      completionStreak(completions, today) >= 10,
     ),
   ];
 }

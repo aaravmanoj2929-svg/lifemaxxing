@@ -105,9 +105,12 @@ export default function Explore() {
     () => new Set([...p.dismissed, ...(p.tooHard ?? [])]),
     [p.dismissed, p.tooHard],
   );
-  const doneIds = useMemo(() => new Set(p.completions.map((x) => x.activityId)), [p.completions]);
+  const doneIds = d.completionIndex.lastByActivity;
 
-  const visible = useMemo(() => d.all.filter((a) => isActivityRelevant(a, p.prefs)), [d.all, p.prefs]);
+  const visible = useMemo(() => {
+    const chosen = new Set(p.prefs.domains);
+    return d.all.filter((a) => isActivityRelevant(a, p.prefs, chosen));
+  }, [d.all, p.prefs]);
 
   const timeMatchCount = useMemo(
     () => (maxMinutes ? d.ranked.filter((r) => r.activity.minutes <= maxMinutes).length : d.ranked.length),

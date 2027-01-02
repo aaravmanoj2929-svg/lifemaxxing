@@ -1,23 +1,30 @@
 import { weekKeys } from "./engine";
+import { getCompletionHistory } from "./completion-history";
 import type { Completion } from "./types";
 
-export function indexCompletions(completions: Completion[], today: string) {
-  const week = new Set(weekKeys(today));
-  const countByDomain = new Map<string, number>();
+const cache = new WeakMap<Completion[], { today: string; index: ReturnType<typeof buildIndex> }>();
+
+function buildIndex(completions: Completion[], today: string) {
+  const week = weekKeys(today);
+  const { countByDomain, lastByActivity, fitnessDays, byDay } = getCompletionHistory(completions);
   const weekByDomain = new Map<string, { count: number; minutes: number }>();
-  const lastByActivity = new Map<string, string>();
-  const fitnessDays = new Set<string>();
-  for (const item of completions) {
-    countByDomain.set(item.domain, (countByDomain.get(item.domain) ?? 0) + 1);
-    const last = lastByActivity.get(item.activityId);
-    if (!last || last < item.date) lastByActivity.set(item.activityId, item.date);
-    if (item.domain === "fitness") fitnessDays.add(item.date);
-    if (week.has(item.date)) {
-      const total = weekByDomain.get(item.domain) ?? { count: 0, minutes: 0 };
-      total.count++;
-      total.minutes += item.minutes;
-      weekByDomain.set(item.domain, total);
+  const daily = week.map((key) => {
+    const day = byDay.get(key);
+    for (const [domain, value] of day?.byDomain ?? []) {
+      const total = weekByDomain.get(domain) ?? { count: 0, minutes: 0 };
+      total.count += value.count;
+      total.minutes += value.minutes;
+      weekByDomain.set(domain, total);
     }
-  }
-  return { countByDomain, weekByDomain, lastByActivity, fitnessDays };
+    return { key, count: day?.count ?? 0, minutes: day?.minutes ?? 0 };
+  });
+  return { countByDomain, weekByDomain, lastByActivity, fitnessDays, daily };
+}
+
+export function indexCompletions(completions: Completion[], today: string) {
+  const cached = cache.get(completions);
+  if (cached?.today === today) return cached.index;
+  const index = buildIndex(completions, today);
+  cache.set(completions, { today, index });
+  return index;
 }

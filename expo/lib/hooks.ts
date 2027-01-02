@@ -3,7 +3,8 @@ import { useMemo } from "react";
 import { useToast } from "@/components/ui/Toast";
 
 import { getChapterKeepsakes, getGoalChapterState } from "./chapters";
-import { levelFor, streak, totalXp, weekStats } from "./engine";
+import { completionStreak, levelFor } from "./engine";
+import { getCompletionHistory } from "./completion-history";
 import { success } from "./haptics";
 import { indexCompletions } from "./completion-index";
 import { getBadgesWithProgress, getFreshStartOffer, getNextThreeBadges, pickDailyThree, pickWeeklySideQuest } from "./rewards";
@@ -16,10 +17,11 @@ function computeDay(p: ReturnType<typeof useProfile>, today: string) {
   const { all, byId, ranked, reasons, ctx } = getPlanning(p, today);
   const planIds = p.plan[today] ?? [];
   const plan = planIds.map((id) => byId.get(id)).filter((a): a is Activity => !!a);
-  const doneToday = p.completions.filter((c) => c.date === today);
+  const history = getCompletionHistory(p.completions);
+  const completionIndex = indexCompletions(p.completions, today);
+  const doneToday = history.byDay.get(today)?.items ?? [];
   const done = new Set(doneToday.map((c) => c.activityId));
-  const xp = totalXp(p.completions);
-  const days = new Set(p.completions.map((c) => c.date));
+  const xp = history.xp;
   const activeGoal = p.goals.find((g) => g.status === "active");
   const chapterState = activeGoal ? getGoalChapterState(activeGoal, p.completions) : null;
   const chapterKeepsakes = getChapterKeepsakes(p.goals, p.completions);
@@ -33,7 +35,7 @@ function computeDay(p: ReturnType<typeof useProfile>, today: string) {
   return {
     p,
     today,
-    completionIndex: indexCompletions(p.completions, today),
+    completionIndex,
     all,
     byId,
     ranked,
@@ -42,10 +44,10 @@ function computeDay(p: ReturnType<typeof useProfile>, today: string) {
     done,
     doneToday,
     next: plan.find((a) => !done.has(a.id)),
-    stats: weekStats(p.completions, today),
+    stats: completionIndex.daily,
     xp,
     level: levelFor(xp),
-    run: streak(days, today, p.prefs.restDays),
+    run: completionStreak(p.completions, today, p.prefs.restDays),
     lighter: !!p.lighter[today],
     gameFeatures,
     activeGoal,

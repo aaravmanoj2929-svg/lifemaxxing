@@ -32,10 +32,10 @@ function ExplorePage() {
   const [filter, setFilter] = useState<Filter>("all");
 
   const searching = query.trim() !== "" || filter !== "all";
-  const visible = useMemo(
-    () => d.all.filter((a) => isActivityRelevant(a, p.prefs)),
-    [d.all, p.prefs],
-  );
+  const visible = useMemo(() => {
+    const chosen = new Set(p.prefs.domains);
+    return d.all.filter((a) => isActivityRelevant(a, p.prefs, chosen));
+  }, [d.all, p.prefs]);
 
   const match = useCallback(
     (text: string, f: Filter) => {

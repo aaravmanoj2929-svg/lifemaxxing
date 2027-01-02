@@ -1,13 +1,12 @@
 import { rank } from "./engine";
+import { getActivityCatalog } from "./activity-catalog";
 import { ctxFor } from "./samples";
-import { activitiesOf } from "./store";
 import type { Prefs, Profile } from "./types";
 
 // Timer and reflection edits can replace a profile without changing planning
 // inputs. Cache by immutable input references as well as the local date.
 function computePlanning(profile: Profile, today: string) {
-  const all = activitiesOf(profile);
-  const byId = new Map(all.map((activity) => [activity.id, activity]));
+  const { all, byId } = getActivityCatalog(profile.custom);
   const ctx = ctxFor(profile, today);
   const ranked = rank(all, ctx);
   const reasons = new Map(ranked.map((item) => [item.activity.id, item.reason]));

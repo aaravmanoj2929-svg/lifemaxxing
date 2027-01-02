@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { library } from "./activities";
+import { getActivityCatalog } from "./activity-catalog";
 import { getDomain } from "./domains";
 import { buildPlan, dayKey, milestones, rank, xpFor, type Milestone } from "./engine";
 import { ctxFor, defaultPrefs, emptyProfile, makeSamples } from "./samples";
@@ -115,7 +115,7 @@ export function useProfile(): Profile {
 }
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-export const activitiesOf = (p: Profile): Activity[] => [...library, ...p.custom];
+export const activitiesOf = (p: Profile): Activity[] => getActivityCatalog(p.custom).all;
 export const findActivity = (p: Profile, id: string) => activitiesOf(p).find((a) => a.id === id);
 export const domainOf = (p: Profile, id: string) => getDomain(id, p.customDomains);
 const today = () => dayKey(new Date());

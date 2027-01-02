@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { dayKey, levelFor, rank, streak, totalXp, weekStats } from "./engine";
+import { completionStreak, dayKey, levelFor, weekKeys } from "./engine";
+import { getCompletionHistory } from "./completion-history";
 import { getPlanning } from "./planning-cache";
 import { completeActivity, undoCompletion, useHydrated, useProfile } from "./store";
 import type { Activity } from "./types";
@@ -34,10 +35,10 @@ export function useSystemScheme(): "light" | "dark" {
 function computeDay(p: ReturnType<typeof useProfile>, today: string) {
   const { all, byId, ranked, reasons } = getPlanning(p, today);
   const plan = (p.plan[today] ?? []).map((id) => byId.get(id)).filter((a): a is Activity => !!a);
-  const doneToday = p.completions.filter((c) => c.date === today);
+  const history = getCompletionHistory(p.completions);
+  const doneToday = history.byDay.get(today)?.items ?? [];
   const done = new Set(doneToday.map((c) => c.activityId));
-  const xp = totalXp(p.completions);
-  const days = new Set(p.completions.map((c) => c.date));
+  const xp = history.xp;
   return {
     p,
     today,
@@ -49,10 +50,14 @@ function computeDay(p: ReturnType<typeof useProfile>, today: string) {
     done,
     doneToday,
     next: plan.find((a) => !done.has(a.id)),
-    stats: weekStats(p.completions, today),
+    stats: weekKeys(today).map((key) => ({
+      key,
+      count: history.byDay.get(key)?.count ?? 0,
+      minutes: history.byDay.get(key)?.minutes ?? 0,
+    })),
     xp,
     level: levelFor(xp),
-    run: streak(days, today, p.prefs.restDays),
+    run: completionStreak(p.completions, today, p.prefs.restDays),
     lighter: !!p.lighter[today],
   };
 }

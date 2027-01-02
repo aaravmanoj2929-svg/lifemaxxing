@@ -1,7 +1,10 @@
-import { daysBetween, levelFor, streak, totalXp, weekStart, type Ctx, type Scored } from "./engine";
+import { completionStreak, daysBetween, levelFor, weekStart, type Ctx, type Scored } from "./engine";
+import { getCompletionHistory } from "./completion-history";
+import { getActivityIndex } from "./activity-catalog";
 import type { Activity, BadgeProgress, Completion, DailyThreeItem, Prefs, WeeklySideQuestState } from "./types";
 
 const FUN_DOMAINS = new Set(["hobbies", "creativity", "social", "community"]);
+const badgeMetrics = new WeakMap<Completion[], { today: string; maxGap: number; bestArea: number; level: number; run: number }>();
 
 /**
  * Computes real milestone badges with honest current/target progress counts.
@@ -13,18 +16,17 @@ export function getBadgesWithProgress(
   today: string,
   chaptersCompleted = 0,
 ): BadgeProgress[] {
-  const days = [...new Set(completions.map((c) => c.date))].sort();
-  const areas = new Set(completions.map((c) => c.domain));
-  let maxGap = 0;
-  for (let i = 1; i < days.length; i++) {
-    const gap = daysBetween(days[i - 1], days[i]);
-    if (gap > maxGap) maxGap = gap;
+  const { dates: days, countByDomain, xp } = getCompletionHistory(completions);
+  let metrics = badgeMetrics.get(completions);
+  if (metrics?.today !== today) {
+    let maxGap = 0;
+    for (let i = 1; i < days.length; i++) maxGap = Math.max(maxGap, daysBetween(days[i - 1], days[i]));
+    let bestArea = 0;
+    for (const count of countByDomain.values()) bestArea = Math.max(bestArea, count);
+    metrics = { today, maxGap, bestArea, level: levelFor(xp).level, run: completionStreak(completions, today) };
+    badgeMetrics.set(completions, metrics);
   }
-  const perArea = new Map<string, number>();
-  for (const c of completions) perArea.set(c.domain, (perArea.get(c.domain) ?? 0) + 1);
-  const bestArea = Math.max(0, ...perArea.values());
-  const lvl = levelFor(totalXp(completions)).level;
-  const run = streak(days, today);
+  const { maxGap, bestArea, level: lvl, run } = metrics;
 
   const badge = (
     id: string,
@@ -47,7 +49,7 @@ export function getBadgesWithProgress(
     badge("first", "First step", "Finish your first activity", "flag", completions.length, 1),
     badge("chapter", "First chapter", "Complete a full goal chapter", "map", chaptersCompleted, 1),
     badge("ten", "Ten done", "Finish 10 activities", "checkmark.circle", completions.length, 10),
-    badge("areas", "Wide view", "Practise 3 different areas", "square.grid.2x2", areas.size, 3),
+    badge("areas", "Wide view", "Practise 3 different areas", "square.grid.2x2", countByDomain.size, 3),
     badge("week", "Seven active days", "Be active on 7 different days", "calendar", days.length, 7),
     badge("skill", "Practised", "Do 6 sessions in one area", "star", bestArea, 6),
     badge("review", "Looked back", "Finish a weekly review", "book", reviewsCount, 1),
@@ -137,7 +139,7 @@ export function pickWeeklySideQuest(
   const wk = weekStart(ctx.today);
   if (existing && existing.weekStart === wk && existing.dismissed) return null;
 
-  const byId = new Map(all.map((a) => [a.id, a]));
+  const byId = getActivityIndex(all);
   const blocked = new Set([...(ctx.dismissed ?? []), ...(ctx.tooHard ?? [])]);
   if (existing && existing.weekStart === wk) {
     const kept = byId.get(existing.activityId);
@@ -145,13 +147,21 @@ export function pickWeeklySideQuest(
   }
 
   const inPlan = new Set(planIds);
-  const doneIds = new Set(ctx.completions.map((c) => c.activityId));
-  const pool = ranked
-    .map((r) => r.activity)
-    .filter((a) => !inPlan.has(a.id) && !blocked.has(a.id) && a.minutes <= 25);
-
-  const freshFun = pool.find((a) => !doneIds.has(a.id) && (FUN_DOMAINS.has(a.domain) || a.effort === 1));
-  const pick = freshFun ?? pool.find((a) => !doneIds.has(a.id)) ?? pool[0];
+  const doneIds = getCompletionHistory(ctx.completions).lastByActivity;
+  let first: Activity | undefined;
+  let firstFresh: Activity | undefined;
+  let pick: Activity | undefined;
+  for (const { activity } of ranked) {
+    if (inPlan.has(activity.id) || blocked.has(activity.id) || activity.minutes > 25) continue;
+    first ??= activity;
+    if (doneIds.has(activity.id)) continue;
+    firstFresh ??= activity;
+    if (FUN_DOMAINS.has(activity.domain) || activity.effort === 1) {
+      pick = activity;
+      break;
+    }
+  }
+  pick ??= firstFresh ?? first;
   if (!pick) return null;
   return { weekStart: wk, activity: pick };
 }
@@ -169,10 +179,8 @@ export function getFreshStartOffer(
 ): FreshStartOffer | null {
   if (!completions.length) return null;
   if (dismissedOn === today) return null;
-  let lastDate = "";
-  for (const c of completions) {
-    if (c.date > lastDate) lastDate = c.date;
-  }
+  const dates = getCompletionHistory(completions).dates;
+  const lastDate = dates[dates.length - 1] ?? "";
   if (!lastDate || lastDate >= today) return null;
   const gap = daysBetween(lastDate, today);
   const missedDays = gap - 1;
