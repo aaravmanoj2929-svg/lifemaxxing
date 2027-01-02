@@ -1,29 +1,102 @@
-# Welcome to your Lovable project
+# LifeMaxxing
 
-This project was built with [Lovable](https://lovable.dev).
+Turn your goal into one small step you can do today.
 
-## Build with Lovable
+LifeMaxxing is a mobile app for building skills and habits across study, fitness, sleep, money and more. It is built with Expo and React Native for iOS, Android and web.
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+## Features
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Today:** a plan sized to your time, with one next step, task swaps and lighter days.
+- **Goals and chapters:** break progress into steps on a chapter map, with optional deadlines.
+- **Explore:** 15 life areas, activity guides with examples, time filters, collections and feedback on suggestions.
+- **Progress:** history, badges, daily three and weekly side quests.
+- **Rewards without pressure:** no rankings or purchases.
+- **Personalisation:** several themes and layouts, with accessibility settings.
 
-## Development
+### Tools
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+| Tool | What it does |
+|---|---|
+| Run tracker | Records time, distance, pace and route (phone only) |
+| Study room | Exam dates, topics and a focus timer |
+| Wind-down | Bedtime checklist and sleep log |
+| Money planner | Spending and a savings goal, entered by hand |
+| Reset | Breathing timer and private reflection |
+| Project desk | Next action, checklist and timer for a goal |
+
+### AI helpers
+
+Goal to chapter, Unstick, Brain dump, Teach it back, Practice room and Photo to plan. You review results before saving them. AI needs sign-in, an internet connection and a configured server.
+
+## Privacy
+
+- App data is stored on your device. Signing in does not currently sync it between devices.
+- Run routes stay on the device.
+- AI features send the text or photo you submit to the Lovable AI Gateway.
+- Location is used for run and walk tracking. Screen-off tracking is optional.
+
+## Getting started
+
+You need [Bun](https://bun.sh) and an iOS or Android development environment, or a web browser.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+git clone https://github.com/aaravmanoj2929-svg/lifemaxxing.git
+cd lifemaxxing/expo
+bun install
+bun start
 ```
 
-## Built with
+| Command | Purpose |
+|---|---|
+| `bun run dev` | Run on web |
+| `bun run ios` | Open on iOS |
+| `bun run android` | Open on Android |
+| `bun run typecheck` | Check types |
+| `bun run lint` | Lint |
+| `bun test lib/` | Run tests |
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+Screen-off run tracking needs a development build, not Expo Go.
+
+## Configuration
+
+App variables (public, included in the build):
+
+| Variable | Purpose |
+|---|---|
+| `EXPO_PUBLIC_SUPABASE_URL` | Backend address |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Backend publishable key |
+| `EXPO_PUBLIC_LOVABLE_API_URL` | Lovable project address |
+| `EXPO_PUBLIC_AI_DEV` | Set to `0` to hide AI features |
+
+Server secrets for `supabase/functions/ai`:
+
+| Secret | Purpose |
+|---|---|
+| `LOVABLE_API_KEY` | AI gateway key, managed by Lovable |
+| `AI_MODEL` | Optional text model override |
+| `AI_IMAGE_MODEL` | Optional photo model override |
+| `AI_ENABLED` | Set to `false` to turn AI off |
+| `ALLOWED_ORIGIN` | Web address allowed to call AI |
+
+Never put secret keys in `EXPO_PUBLIC_` variables or commit them.
+
+## Project structure
+
+```
+expo/
+  app/          Screens and navigation
+  components/   Shared interface
+  lib/          App logic, data and tests
+supabase/       AI server function
+src/            Lovable web project
+```
+
+## Known limitations
+
+- Portrait only; native iPad layout is not enabled.
+- The AI daily limit is held in server memory, so it is not a reliable cost cap.
+- AI feedback can be wrong. It is not medical, financial or therapeutic advice.
+
+## Contributing
+
+This project syncs with [Lovable](https://lovable.dev). Do not rewrite pushed Git history. See `AGENTS.md` before changing the database or generated files.
