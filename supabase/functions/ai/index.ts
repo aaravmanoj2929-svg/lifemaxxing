@@ -235,7 +235,13 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
       if (!summary || !isRecord(raw.starterStep)) return null;
       const starterText = cleanText(raw.starterStep.text, 180);
       const starterMinutes = cleanMinutes(raw.starterStep.minutes);
-      if (!starterText || !starterMinutes || !Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > 8)
+      if (
+        !starterText ||
+        !starterMinutes ||
+        !Array.isArray(raw.steps) ||
+        !raw.steps.length ||
+        raw.steps.length > 8
+      )
         return null;
       const steps = [];
       for (const item of raw.steps) {
@@ -247,7 +253,11 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
           return null;
         steps.push({ text, minutes, impact });
       }
-      return { summary, starterStep: { text: starterText, minutes: Math.min(15, starterMinutes) }, steps };
+      return {
+        summary,
+        starterStep: { text: starterText, minutes: Math.min(15, starterMinutes) },
+        steps,
+      };
     }
     default:
       return null;
