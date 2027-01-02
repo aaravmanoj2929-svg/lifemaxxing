@@ -3,6 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Fragment } from "react";
 import { Pressable, View } from "react-native";
 
+import { LearnItButton } from "@/components/lessons/LearnItButton";
 import { Meter, SegmentedControl } from "@/components/native";
 import { DomainArt, Group, PrimaryButton, QuietButton, Row } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
@@ -57,6 +58,7 @@ export default function DomainScreen() {
           </T>
           <T size={15} tone="muted">{areaGuide.example}</T>
         </View>
+        <LearnItButton domainId={id} />
       </View>
 
       <View className="mt-inset flex-row">

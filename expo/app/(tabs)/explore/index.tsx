@@ -473,7 +473,7 @@ export default function Explore() {
               <Pressable
                 key={dom.id}
                 accessibilityRole="button"
-                accessibilityLabel={`${dom.name}. ${areaGuide.helpsWith} Example: ${areaGuide.example}`}
+                accessibilityLabel={`${dom.name}. ${areaGuide.helpsWith}`}
                 onPress={() => router.push({ pathname: "/domain/[id]", params: { id: dom.id } })}
                 style={{ width: itemWidth, gap: 8 }}
                 className="active:opacity-70"
@@ -485,9 +485,6 @@ export default function Explore() {
                   </T>
                   <T size={13} tone="muted">
                     {areaGuide.helpsWith}
-                  </T>
-                  <T size={12} tone="muted" numberOfLines={2}>
-                    Example: {areaGuide.example}
                   </T>
                 </View>
               </Pressable>

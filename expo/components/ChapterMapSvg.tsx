@@ -14,7 +14,7 @@ import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
 import { T } from "@/components/T";
 import { formatChapterLabel } from "@/lib/chapters";
 import { useReduceMotion } from "@/lib/motion";
-import { useThemeColors } from "@/lib/theme";
+import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 import type { ChapterLength } from "@/lib/types";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -83,6 +83,7 @@ export function ChapterMapSvg({
   showLabel = false,
 }: ChapterMapSvgProps) {
   const c = useThemeColors();
+  const dark = useAppColorScheme() === "dark";
   const still = useReduceMotion();
   const halo = useSharedValue(0);
 
@@ -125,6 +126,10 @@ export function ChapterMapSvg({
     r: nodeR + 5 + halo.value * 2.5,
   }));
 
+  const roadWidth = compact ? 7 : 11;
+  const doneWidth = compact ? 4 : 6;
+  const shadowOpacity = dark ? 0.34 : 0.1;
+
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ gap: 6 }}>
       {showLabel ? (
@@ -138,30 +143,81 @@ export function ChapterMapSvg({
         viewBox={`0 0 ${WIDTH} ${height}`}
         preserveAspectRatio="xMidYMid meet"
       >
-        <Path
-          d={fullPath}
-          stroke={c.border}
-          strokeWidth={compact ? 2.5 : 3.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeDasharray="4 6"
-          fill="none"
-          opacity={0.85}
-        />
-        {donePath ? (
+        {/* Layered map trail: soft elevation shadow + recessed road bed + center guide */}
+        <G transform="translate(0, 1.5)">
           <Path
-            d={donePath}
-            stroke={c.primary}
-            strokeWidth={compact ? 3.5 : 4.5}
+            d={fullPath}
+            stroke="#000000"
+            strokeWidth={roadWidth + 1}
             strokeLinecap="round"
             strokeLinejoin="round"
             fill="none"
+            opacity={shadowOpacity * 0.6}
           />
+        </G>
+        <Path
+          d={fullPath}
+          stroke={c.border}
+          strokeWidth={roadWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+          opacity={dark ? 0.55 : 0.65}
+        />
+        <Path
+          d={fullPath}
+          stroke={c.card}
+          strokeWidth={roadWidth - (compact ? 2.6 : 4)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+          opacity={0.9}
+        />
+        <Path
+          d={fullPath}
+          stroke={c.mutedForeground}
+          strokeWidth={compact ? 1.1 : 1.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray="3 6"
+          fill="none"
+          opacity={0.35}
+        />
+        {donePath ? (
+          <G>
+            <Path
+              d={donePath}
+              stroke={c.primary}
+              strokeWidth={doneWidth + 4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+              opacity={0.14}
+            />
+            <Path
+              d={donePath}
+              stroke={c.primary}
+              strokeWidth={doneWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+            <Path
+              d={donePath}
+              stroke="#FFFFFF"
+              strokeWidth={compact ? 1 : 1.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+              opacity={0.28}
+            />
+          </G>
         ) : null}
         {nodes.map((pt, idx) => {
           const step = idx + 1;
           const completed = step <= stepInChapter;
           const isNext = step === stepInChapter + 1;
+          const r = isNext ? nodeR + 1.5 : nodeR;
           return (
             <G key={step}>
               {isNext ? (
@@ -172,14 +228,42 @@ export function ChapterMapSvg({
                   animatedProps={haloProps}
                 />
               ) : null}
+              {/* Grounded disc drop shadow */}
+              <Circle
+                cx={pt.x}
+                cy={pt.y + (compact ? 1.2 : 1.8)}
+                r={r}
+                fill="#000000"
+                opacity={shadowOpacity}
+              />
+              {/* Main tactile node disc */}
               <Circle
                 cx={pt.x}
                 cy={pt.y}
-                r={isNext ? nodeR + 1.5 : nodeR}
+                r={r}
                 fill={completed ? c.primary : c.card}
-                stroke={completed || isNext ? c.primary : c.border}
-                strokeWidth={isNext ? 2.5 : completed ? 0 : 1.5}
+                stroke={completed ? c.card : isNext ? c.primary : c.border}
+                strokeWidth={isNext ? 2.6 : completed ? 1.4 : 1.5}
               />
+              {/* Specular inner rim */}
+              <Circle
+                cx={pt.x}
+                cy={pt.y}
+                r={Math.max(2, r - (compact ? 1.8 : 2.6))}
+                fill="none"
+                stroke={completed ? "#FFFFFF" : c.border}
+                strokeWidth={0.75}
+                opacity={completed ? 0.34 : isNext ? 0 : 0.45}
+              />
+              {isNext ? (
+                <Circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={compact ? 2.5 : 0}
+                  fill={c.primary}
+                  opacity={compact ? 0.9 : 0}
+                />
+              ) : null}
             </G>
           );
         })}
@@ -187,6 +271,7 @@ export function ChapterMapSvg({
           ? nodes.map((pt, idx) => {
               const step = idx + 1;
               const completed = step <= stepInChapter;
+              const isNext = step === stepInChapter + 1;
               return (
                 <SvgText
                   key={`t-${step}`}
@@ -194,7 +279,13 @@ export function ChapterMapSvg({
                   y={pt.y + 3.8}
                   fontSize={chapterLength === 20 ? 9 : 10.5}
                   fontWeight="700"
-                  fill={completed ? c.primaryForeground : c.mutedForeground}
+                  fill={
+                    completed
+                      ? c.primaryForeground
+                      : isNext
+                        ? c.primary
+                        : c.mutedForeground
+                  }
                   textAnchor="middle"
                 >
                   {step}
@@ -206,3 +297,4 @@ export function ChapterMapSvg({
     </View>
   );
 }
+

@@ -142,6 +142,7 @@ export default function RootLayout() {
                     <Stack.Screen name="tour" options={{ gestureEnabled: false }} />
                     <Stack.Screen name="activity/[id]" options={{ ...pushed, title: "" }} />
                     <Stack.Screen name="domain/[id]" options={{ ...pushed, title: "" }} />
+                    <Stack.Screen name="lesson/[id]" options={{ ...pushed, title: "Lesson" }} />
                     <Stack.Screen name="plan" options={{ ...pushed, title: "My plan" }} />
                     <Stack.Screen name="appearance" options={{ ...pushed, title: "Appearance" }} />
                     <Stack.Screen name="arrange" options={{ ...pushed, title: "Today layout" }} />

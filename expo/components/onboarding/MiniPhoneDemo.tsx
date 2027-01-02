@@ -201,25 +201,67 @@ function MiniChapterSvg({ filled }: { filled: number }) {
           ? `M 14 15 C 34 15, 34 7, 54 7`
           : "";
   return (
-    <Svg width="100%" height={24} viewBox="0 0 192 24" preserveAspectRatio="xMidYMid meet">
-      <Path d={d} stroke={MINI.border} strokeWidth={2.5} strokeLinecap="round" fill="none" />
+    <Svg width="100%" height={28} viewBox="0 0 192 28" preserveAspectRatio="xMidYMid meet">
+      {/* Recessed road trail bed */}
+      <Path d={d} stroke={MINI.border} strokeWidth={6.5} strokeLinecap="round" fill="none" opacity={0.75} />
+      <Path d={d} stroke={MINI.card} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.95} />
+      <Path d={d} stroke={MINI.muted} strokeWidth={0.9} strokeDasharray="2.5 4" strokeLinecap="round" fill="none" opacity={0.35} />
       {filledD ? (
-        <Path d={filledD} stroke={MINI.primary} strokeWidth={2.5} strokeLinecap="round" fill="none" />
+        <>
+          <Path d={filledD} stroke={MINI.primary} strokeWidth={6} strokeLinecap="round" fill="none" opacity={0.16} />
+          <Path d={filledD} stroke={MINI.primary} strokeWidth={3.4} strokeLinecap="round" fill="none" />
+          <Path d={filledD} stroke="#FFFFFF" strokeWidth={0.85} strokeLinecap="round" fill="none" opacity={0.32} />
+        </>
       ) : null}
       {pts.map((pt, i) => {
         const done = i < filled;
         const next = i === filled;
+        const cy = pt.y + 2;
+        return (
+          <Circle
+            key={`s-${i}`}
+            cx={pt.x}
+            cy={cy + 1}
+            r={next ? 5.2 : 4.2}
+            fill="#000"
+            opacity={0.09}
+          />
+        );
+      })}
+      {pts.map((pt, i) => {
+        const done = i < filled;
+        const next = i === filled;
+        const cy = pt.y + 2;
+        return (
+          <Circle
+            key={`h-${i}`}
+            cx={pt.x}
+            cy={cy}
+            r={next ? 8 : 0}
+            fill={MINI.primary}
+            opacity={next ? 0.16 : 0}
+          />
+        );
+      })}
+      {pts.map((pt, i) => {
+        const done = i < filled;
+        const next = i === filled;
+        const cy = pt.y + 2;
         return (
           <Circle
             key={i}
             cx={pt.x}
-            cy={pt.y}
-            r={next ? 5 : 4}
+            cy={cy}
+            r={next ? 5.2 : 4.2}
             fill={done ? MINI.primary : MINI.card}
-            stroke={done || next ? MINI.primary : MINI.border}
-            strokeWidth={next ? 2 : done ? 0 : 1.2}
+            stroke={done ? MINI.card : next ? MINI.primary : MINI.border}
+            strokeWidth={next ? 2.1 : done ? 1.1 : 1.2}
           />
         );
+      })}
+      {pts.map((pt, i) => {
+        const next = i === filled;
+        return next ? <Circle key={`c-${i}`} cx={pt.x} cy={pt.y + 2} r={1.8} fill={MINI.primary} /> : null;
       })}
     </Svg>
   );

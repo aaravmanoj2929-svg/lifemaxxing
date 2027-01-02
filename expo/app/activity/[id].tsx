@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActivityInteraction } from "@/components/activity/ActivityInteraction";
 import { StepByStep } from "@/components/activity/StepByStep";
 import { Glass } from "@/components/Glass";
+import { LearnItButton } from "@/components/lessons/LearnItButton";
 import { HeaderActions, LiveTime } from "@/components/native";
 import { DomainArt, PrimaryButton, QuietButton } from "@/components/parts";
 import { Block, Field, Screen } from "@/components/Screen";
@@ -219,6 +220,7 @@ export default function ActivityScreen() {
             Fits tighter days with the {guide.suggestedMinutes}-min shorter version below.
           </T>
         ) : null}
+        <LearnItButton activityId={id} />
       </View>
 
       {/* 1. What you'll do */}
