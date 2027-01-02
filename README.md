@@ -94,9 +94,24 @@ src/            Lovable web project
 ## Known limitations
 
 - Portrait only; native iPad layout is not enabled.
-- The AI daily limit is held in server memory, so it is not a reliable cost cap.
+- Live AI requires a configured shared Redis quota service.
 - AI feedback can be wrong. It is not medical, financial or therapeutic advice.
 
 ## Contributing
 
 This project syncs with [Lovable](https://lovable.dev). Do not rewrite pushed Git history. See `AGENTS.md` before changing the database or generated files.
+
+## AI rate limiting
+
+
+The Supabase `ai` edge function requires a shared Upstash Redis REST endpoint
+for the per-user daily quota. Configure these server-side secrets in the
+managed deployment environment before enabling live AI
+
+- `AI_QUOTA_REDIS_URL` — the HTTPS REST endpoint for the Redis database
+- `AI_QUOTA_REDIS_TOKEN` — a token with permission to run EVAL, GET, INCR and EXPIRE
+- `LOVABLE_API_KEY` — the managed Lovable gateway credential
+
+The function returns an unavailable response when the shared limiter is
+unconfigured or unreachable. Keep all three values out of client builds and Git.
+The counter uses a hashed user identifier and expires after two days.

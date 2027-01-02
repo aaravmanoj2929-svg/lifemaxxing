@@ -13,7 +13,7 @@ import { useAccount } from "@/lib/auth";
 import { tick } from "@/lib/haptics";
 import { useDay } from "@/lib/hooks";
 import { readable } from "@/lib/layout";
-import { useRunsState } from "@/lib/runs-store";
+import { getRunsSnapshot, useRunHistory, useRunResumeKey } from "@/lib/runs-store";
 import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 import { getLatestToolRecord, getResumeEntry, splitToolsForProfile, type ToolDef } from "@/lib/tools";
@@ -27,10 +27,11 @@ export default function ToolsHome() {
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
 
-  const { runs, activeRun } = useRunsState();
+  const runs = useRunHistory();
+  const resumeKey = useRunResumeKey();
   const { forYou, all: otherTools } = useMemo(() => splitToolsForProfile(p), [p]);
   const titleById = useMemo(() => new Map(all.map((a) => [a.id, a.title])), [all]);
-  const resume = useMemo(() => getResumeEntry(p, titleById, activeRun), [activeRun, p, titleById]);
+  const resume = useMemo(() => getResumeEntry(p, titleById, getRunsSnapshot().activeRun), [resumeKey, p, titleById]);
 
   const renderRow = (tool: ToolDef) => {
     const record = getLatestToolRecord(tool.id, p, runs);
@@ -123,7 +124,7 @@ export default function ToolsHome() {
                 accessibilityRole="button"
                 onPress={() => {
                   tick();
-                  router.push("/account");
+                  router.push("/sign-in");
                 }}
                 hitSlop={6}
                 className="active:opacity-70"
