@@ -27,6 +27,28 @@ describe("AI request validation", () => {
     ).toBeNull();
     expect(
       validatePayload({
+        feature: "snap-to-tasks",
+        imageBase64: "YWJjZA==",
+        mimeType: "image/jpeg",
+        note: "Blue circles only",
+      }),
+    ).not.toBeNull();
+    expect(
+      validatePayload({
+        feature: "room-reset",
+        imageBase64: "YWJjZA==",
+        mimeType: "image/jpeg",
+      }),
+    ).not.toBeNull();
+    expect(
+      validatePayload({
+        feature: "room-reset",
+        imageBase64: "YWJjZA==",
+        mimeType: "image/webp",
+      }),
+    ).toBeNull();
+    expect(
+      validatePayload({
         feature: "unstick",
         blocker: "Time",
         minutesAvailable: 15,

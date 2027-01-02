@@ -158,6 +158,8 @@ export default function RootLayout() {
                     <Stack.Screen name="ai/teach-back" options={{ ...sheet, title: "Teach it back" }} />
                     <Stack.Screen name="ai/practice-room" options={{ ...sheet, title: "Practice room" }} />
                     <Stack.Screen name="ai/photo-to-plan" options={{ ...sheet, title: "Photo to plan" }} />
+                    <Stack.Screen name="ai/snap-to-tasks" options={{ ...sheet, title: "Snap to tasks" }} />
+                    <Stack.Screen name="ai/room-reset" options={{ ...sheet, title: "Room tidy" }} />
                   </Stack>
                 </ExpandHost>
                 <ToastHost />

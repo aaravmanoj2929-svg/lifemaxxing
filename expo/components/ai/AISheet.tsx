@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Image, type ImageSourcePropType, Pressable, ScrollView, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,6 +16,7 @@ import { PrimaryButton, QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
 import { Wash } from "@/components/Wash";
 import { useRemainingToday } from "@/lib/ai/client";
+import { AI_FEATURE_IMAGE } from "@/lib/ai/media";
 import { AI_CONSENT_INFO, type AIFeatureId, type AISheetStatus, isAIFeaturesVisible } from "@/lib/ai/types";
 import { useAccount } from "@/lib/auth";
 import { readable } from "@/lib/layout";
@@ -52,6 +53,7 @@ export type AISheetProps = {
   inputContent: ReactNode;
   resultContent?: ReactNode;
   footerNote?: string;
+  bannerSource?: ImageSourcePropType;
 };
 
 const PREVIEW_STATES: { id: AISheetStatus; label: string }[] = [
@@ -165,6 +167,7 @@ export function AISheet({
   inputContent,
   resultContent,
   footerNote,
+  bannerSource,
 }: AISheetProps) {
   const c = useThemeColors();
   const burnt = useBurnt();
@@ -177,7 +180,8 @@ export function AISheet({
   const devVisible = typeof __DEV__ !== "undefined" && __DEV__ && isAIFeaturesVisible();
   const signedOutBlocked = account.status === "signedOut";
   const authLoading = account.status === "loading";
-  const effectiveStatus: AISheetStatus = signedOutBlocked ? "signedOut" : status;
+  const effectiveStatus: AISheetStatus =
+    signedOutBlocked && !(status === "result" && isSample) ? "signedOut" : status;
   const shownRemaining = typeof remainingToday === "number" ? remainingToday : storedRemaining;
 
   const cardStyle = {
@@ -202,6 +206,16 @@ export function AISheet({
           },
         ]}
       >
+        <View style={{ borderRadius: 20, overflow: "hidden", backgroundColor: c.secondary }}>
+          <Image
+            source={bannerSource ?? AI_FEATURE_IMAGE[feature]}
+            accessibilityIgnoresInvertColors
+            accessibilityLabel={`${title} scene photo`}
+            style={{ width: "100%", height: 138 }}
+            resizeMode="cover"
+          />
+        </View>
+
         <View style={{ gap: 6, paddingHorizontal: 2 }}>
           <T size={30} display accessibilityRole="header" style={{ color: burnt }}>
             {title}
@@ -282,6 +296,7 @@ export function AISheet({
             <View style={{ gap: 10 }}>
               <PrimaryButton label="Sign in" onPress={() => router.push("/sign-in")} />
               <QuietButton label="Back" onPress={onDiscard} />
+              {onTrySample ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
             </View>
           </>
         ) : null}

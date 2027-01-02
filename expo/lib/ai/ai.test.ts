@@ -6,6 +6,8 @@ import {
   SAMPLE_BRAIN_DUMP,
   SAMPLE_GOAL_TO_CHAPTER,
   SAMPLE_PHOTO_TO_PLAN,
+  SAMPLE_ROOM_RESET,
+  SAMPLE_SNAP_TO_TASKS,
   SAMPLE_TEACH_BACK,
   SAMPLE_UNSTICK,
   samplePracticeTurn,
@@ -18,6 +20,8 @@ import {
   parseGoalToChapterResponse,
   parsePhotoToPlanResponse,
   parsePracticeRoomResponse,
+  parseRoomResetResponse,
+  parseSnapToTasksResponse,
   parseTeachBackResponse,
   parseUnstickResponse,
   validateInputLength,
@@ -30,6 +34,8 @@ describe("AI sample responses match strict schemas", () => {
     expect(parseBrainDumpResponse(SAMPLE_BRAIN_DUMP)).toEqual(SAMPLE_BRAIN_DUMP);
     expect(parseTeachBackResponse(SAMPLE_TEACH_BACK)).toEqual(SAMPLE_TEACH_BACK);
     expect(parsePhotoToPlanResponse(SAMPLE_PHOTO_TO_PLAN)).toEqual(SAMPLE_PHOTO_TO_PLAN);
+    expect(parseSnapToTasksResponse(SAMPLE_SNAP_TO_TASKS)).toEqual(SAMPLE_SNAP_TO_TASKS);
+    expect(parseRoomResetResponse(SAMPLE_ROOM_RESET)).toEqual(SAMPLE_ROOM_RESET);
     expect(parseAIResponse("practice-room", samplePracticeTurn("interview", 1))).not.toBeNull();
     expect(parseAIResponse("practice-room", samplePracticeTurn("speech", PRACTICE_MAX_TURNS))).not.toBeNull();
   });
@@ -40,6 +46,8 @@ describe("AI sample responses match strict schemas", () => {
     expect(parseUnstickResponse({ summary: "ok", suggestion: "invalid", smallerStep: { text: "x", minutes: 5 }, keepStarted: [] })).toBeNull();
     expect(parseBrainDumpResponse({ now: [], later: [], letGo: [] })).toBeNull();
     expect(parsePhotoToPlanResponse({ subject: "Chem", dates: [{ title: "Quiz", date: "not-a-date", topics: [] }] })).toBeNull();
+    expect(parseSnapToTasksResponse({ title: "Board", tasks: [] })).toBeNull();
+    expect(parseRoomResetResponse({ summary: "Tidy", starterStep: { text: "Start", minutes: 2 }, steps: [{ text: "Fold", minutes: 2, impact: "wrong" }] })).toBeNull();
     expect(parsePracticeRoomResponse({ turn: 6, done: true, reply: "Too far", strength: "a", improvement: "b" })).toBeNull();
     expect(parsePracticeRoomResponse({ turn: 5, done: true, reply: "Missing feedback" })).toBeNull();
   });

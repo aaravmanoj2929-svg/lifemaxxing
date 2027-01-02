@@ -119,6 +119,8 @@ function extractTextForSafety(req: AIRequest): string {
     case "practice-room":
       return [req.prompt, ...req.history.filter((m) => m.role === "user").map((m) => m.text)].join(" ");
     case "photo-to-plan":
+    case "snap-to-tasks":
+    case "room-reset":
       return req.note ?? "";
   }
 }

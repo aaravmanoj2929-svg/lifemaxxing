@@ -5,6 +5,8 @@ import {
   type PhotoToPlanResponse,
   type PracticeRoomResponse,
   type PracticeScenario,
+  type RoomResetResponse,
+  type SnapToTasksResponse,
   type TeachBackResponse,
   type UnstickResponse,
 } from "./types";
@@ -135,3 +137,28 @@ export function sampleUnstickFor(startedTasks: string[]): UnstickResponse {
     keepStarted: startedTasks.slice(0, 12),
   };
 }
+
+export const SAMPLE_SNAP_TO_TASKS: SnapToTasksResponse = {
+  title: "Whiteboard & desk notes",
+  tasks: [
+    { text: "Finish outline for chapter 4 summary", minutes: 15, area: "Study" },
+    { text: "Email group partner with revised slides", minutes: 5, area: "Communication" },
+    { text: "Return overdue library book before 5 pm", minutes: 10, area: "Errands" },
+    { text: "Order notebook refills", minutes: 5, area: "Desk" },
+  ],
+};
+
+export const SAMPLE_ROOM_RESET: RoomResetResponse = {
+  summary: "Start with one tiny clear patch on the desk so the rest feels noticeably lighter right away.",
+  starterStep: {
+    text: "Grab mugs, glasses, and loose wrappers and set them by the door",
+    minutes: 2,
+  },
+  steps: [
+    { text: "Stack loose papers into one neat pile on the corner", minutes: 2, impact: "visual-impact" },
+    { text: "Put pens, earbuds, and chargers into one tray or drawer", minutes: 2, impact: "quick-win" },
+    { text: "Gather laundry or draped clothes into the hamper", minutes: 3, impact: "visual-impact" },
+    { text: "Place books upright on the shelf or back of the desk", minutes: 2, impact: "quick-win" },
+    { text: "Wipe the clear surface with a damp cloth", minutes: 2, impact: "visual-impact" },
+  ],
+};

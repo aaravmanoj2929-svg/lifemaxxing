@@ -4,7 +4,9 @@ export type AIFeatureId =
   | "brain-dump"
   | "teach-back"
   | "practice-room"
-  | "photo-to-plan";
+  | "photo-to-plan"
+  | "snap-to-tasks"
+  | "room-reset";
 
 export type AISheetStatus =
   | "idle"
@@ -140,13 +142,57 @@ export type PhotoToPlanResponse = {
   dates: PhotoToPlanDate[];
 };
 
+export type SnapToTasksRequest = {
+  feature: "snap-to-tasks";
+  imageBase64: string;
+  mimeType: "image/jpeg" | "image/png";
+  note?: string;
+};
+
+export type SnapTaskItem = {
+  text: string;
+  minutes: number;
+  area?: string;
+};
+
+export type SnapToTasksResponse = {
+  title: string;
+  tasks: SnapTaskItem[];
+};
+
+export type RoomResetRequest = {
+  feature: "room-reset";
+  imageBase64: string;
+  mimeType: "image/jpeg" | "image/png";
+  note?: string;
+};
+
+export type RoomResetImpact = "quick-win" | "visual-impact";
+
+export type RoomResetStep = {
+  text: string;
+  minutes: number;
+  impact: RoomResetImpact;
+};
+
+export type RoomResetResponse = {
+  summary: string;
+  starterStep: {
+    text: string;
+    minutes: number;
+  };
+  steps: RoomResetStep[];
+};
+
 export type AIRequest =
   | GoalToChapterRequest
   | UnstickRequest
   | BrainDumpRequest
   | TeachBackRequest
   | PracticeRoomRequest
-  | PhotoToPlanRequest;
+  | PhotoToPlanRequest
+  | SnapToTasksRequest
+  | RoomResetRequest;
 
 export type AIResponseMap = {
   "goal-to-chapter": GoalToChapterResponse;
@@ -155,6 +201,8 @@ export type AIResponseMap = {
   "teach-back": TeachBackResponse;
   "practice-room": PracticeRoomResponse;
   "photo-to-plan": PhotoToPlanResponse;
+  "snap-to-tasks": SnapToTasksResponse;
+  "room-reset": RoomResetResponse;
 };
 
 export type AIEnvelope<T> = {
@@ -198,6 +246,16 @@ export const AI_CONSENT_INFO: Record<AIFeatureId, AIConsentSpec> = {
   "photo-to-plan": {
     title: "Photo to plan",
     sent: "Only the resized timetable or syllabus photo you pick right now (not kept afterward).",
+    neverSent: "Your photo library, GPS routes, reflections, health logs, or money records.",
+  },
+  "snap-to-tasks": {
+    title: "Snap to tasks",
+    sent: "Only the resized whiteboard, desk, or list photo you capture right now (not kept afterward).",
+    neverSent: "Your photo library, GPS routes, reflections, health logs, or money records.",
+  },
+  "room-reset": {
+    title: "Room tidy",
+    sent: "Only the resized room or desk photo you capture right now (not kept afterward).",
     neverSent: "Your photo library, GPS routes, reflections, health logs, or money records.",
   },
 };

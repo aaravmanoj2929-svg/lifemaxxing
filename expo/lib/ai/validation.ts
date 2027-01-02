@@ -9,6 +9,9 @@ import {
   type GoalToChapterResponse,
   type PhotoToPlanResponse,
   type PracticeRoomResponse,
+  type RoomResetResponse,
+  type RoomResetStep,
+  type SnapToTasksResponse,
   type TeachBackResponse,
   type UnstickResponse,
 } from "./types";
@@ -192,6 +195,47 @@ export function parsePhotoToPlanResponse(raw: unknown): PhotoToPlanResponse | nu
   return { subject, dates };
 }
 
+export function parseSnapToTasksResponse(raw: unknown): SnapToTasksResponse | null {
+  if (!isRecord(raw)) return null;
+  const title = cleanText(raw.title, 120);
+  if (!title || !Array.isArray(raw.tasks) || raw.tasks.length === 0 || raw.tasks.length > 12) return null;
+  const tasks = [];
+  for (const item of raw.tasks) {
+    if (!isRecord(item)) return null;
+    const text = cleanText(item.text, 180);
+    const minutes = cleanMinutes(item.minutes);
+    if (!text || !minutes) return null;
+    const area = typeof item.area === "string" ? cleanText(item.area, 40) ?? undefined : undefined;
+    tasks.push(area ? { text, minutes, area } : { text, minutes });
+  }
+  return { title, tasks };
+}
+
+export function parseRoomResetResponse(raw: unknown): RoomResetResponse | null {
+  if (!isRecord(raw)) return null;
+  const summary = cleanText(raw.summary, 280);
+  if (!summary || !isRecord(raw.starterStep)) return null;
+  const starterText = cleanText(raw.starterStep.text, 180);
+  const starterMinutes = cleanMinutes(raw.starterStep.minutes);
+  if (!starterText || !starterMinutes || !Array.isArray(raw.steps) || raw.steps.length === 0 || raw.steps.length > 8) {
+    return null;
+  }
+  const steps: RoomResetStep[] = [];
+  for (const item of raw.steps) {
+    if (!isRecord(item)) return null;
+    const text = cleanText(item.text, 180);
+    const minutes = cleanMinutes(item.minutes);
+    const impact = item.impact;
+    if (!text || !minutes || (impact !== "quick-win" && impact !== "visual-impact")) return null;
+    steps.push({ text, minutes, impact });
+  }
+  return {
+    summary,
+    starterStep: { text: starterText, minutes: Math.min(15, starterMinutes) },
+    steps,
+  };
+}
+
 export function parseAIResponse<F extends AIFeatureId>(feature: F, raw: unknown): AIResponseMap[F] | null {
   switch (feature) {
     case "goal-to-chapter":
@@ -206,6 +250,10 @@ export function parseAIResponse<F extends AIFeatureId>(feature: F, raw: unknown)
       return parsePracticeRoomResponse(raw) as AIResponseMap[F] | null;
     case "photo-to-plan":
       return parsePhotoToPlanResponse(raw) as AIResponseMap[F] | null;
+    case "snap-to-tasks":
+      return parseSnapToTasksResponse(raw) as AIResponseMap[F] | null;
+    case "room-reset":
+      return parseRoomResetResponse(raw) as AIResponseMap[F] | null;
   }
 }
 

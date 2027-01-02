@@ -99,6 +99,10 @@ function buildSystemPrompt(feature: string): string {
       return `${safety} Role-play one short turn of a speech or interview practice. Stop at turn ${PRACTICE_MAX_TURNS} and return exactly one strength and one improvement. Return: {"turn": number, "done": boolean, "reply": string, "strength"?: string, "improvement"?: string}.`;
     case "photo-to-plan":
       return `${safety} Extract editable exam/timetable dates and topics from the image. Return: {"subject": string, "dates": [{"title": string, "date": "YYYY-MM-DD", "topics": string[]}]}.`;
+    case "snap-to-tasks":
+      return `${safety} Read tasks from a whiteboard, sticky notes, desk pad, or handwritten list in the image. Return: {"title": string, "tasks": [{"text": string, "minutes": number, "area"?: string}]}. Include 1 to 12 concise actionable tasks (1-180 min each).`;
+    case "room-reset":
+      return `${safety} Look calmly and without judgment at the cluttered room or desk in the image. Return: {"summary": string, "starterStep": {"text": string, "minutes": number}, "steps": [{"text": string, "minutes": number, "impact": "quick-win"|"visual-impact"}]}. Keep starterStep 2-5 min and provide 1 to 8 concrete tidy steps (1-15 min each).`;
     default:
       return safety;
   }
@@ -211,6 +215,40 @@ function validateOutput(feature: string, raw: unknown): unknown | null {
       }
       return { subject, dates };
     }
+    case "snap-to-tasks": {
+      const title = cleanText(raw.title, 120);
+      if (!title || !Array.isArray(raw.tasks) || !raw.tasks.length || raw.tasks.length > 12)
+        return null;
+      const tasks = [];
+      for (const item of raw.tasks) {
+        if (!isRecord(item)) return null;
+        const text = cleanText(item.text, 180);
+        const minutes = cleanMinutes(item.minutes);
+        if (!text || !minutes) return null;
+        const area = typeof item.area === "string" ? cleanText(item.area, 40) : null;
+        tasks.push(area ? { text, minutes, area } : { text, minutes });
+      }
+      return { title, tasks };
+    }
+    case "room-reset": {
+      const summary = cleanText(raw.summary, 280);
+      if (!summary || !isRecord(raw.starterStep)) return null;
+      const starterText = cleanText(raw.starterStep.text, 180);
+      const starterMinutes = cleanMinutes(raw.starterStep.minutes);
+      if (!starterText || !starterMinutes || !Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > 8)
+        return null;
+      const steps = [];
+      for (const item of raw.steps) {
+        if (!isRecord(item)) return null;
+        const text = cleanText(item.text, 180);
+        const minutes = cleanMinutes(item.minutes);
+        const impact = item.impact;
+        if (!text || !minutes || (impact !== "quick-win" && impact !== "visual-impact"))
+          return null;
+        steps.push({ text, minutes, impact });
+      }
+      return { summary, starterStep: { text: starterText, minutes: Math.min(15, starterMinutes) }, steps };
+    }
     default:
       return null;
   }
@@ -266,8 +304,11 @@ Deno.serve(async (req: Request) => {
   // The gateway key stays on the server. Check configuration before charging quota.
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   const textModel = Deno.env.get("AI_MODEL") ?? "openai/gpt-6.1-sol";
-  const model =
-    body.feature === "photo-to-plan" ? (Deno.env.get("AI_IMAGE_MODEL") ?? textModel) : textModel;
+  const isVisionFeature =
+    body.feature === "photo-to-plan" ||
+    body.feature === "snap-to-tasks" ||
+    body.feature === "room-reset";
+  const model = isVisionFeature ? (Deno.env.get("AI_IMAGE_MODEL") ?? textModel) : textModel;
   const endpoint = "https://ai.gateway.lovable.dev/v1/chat/completions";
   if (!apiKey || !model) return json({ error: "ai_disabled" }, 503, headers);
 
@@ -283,22 +324,27 @@ Deno.serve(async (req: Request) => {
   if (!quota.allowed) return json({ error: "limit_reached", remainingToday: 0 }, 429, headers);
 
   const feature = String(body.feature);
-  const userContent =
-    feature === "photo-to-plan"
-      ? [
-          {
-            type: "text",
-            text:
-              typeof body.note === "string" && body.note.trim()
-                ? body.note.trim()
-                : "Extract dates and topics.",
-          },
-          {
-            type: "image_url",
-            image_url: { url: `data:${String(body.mimeType)};base64,${String(body.imageBase64)}` },
-          },
-        ]
-      : JSON.stringify(body);
+  const visionDefaultPrompt =
+    feature === "room-reset"
+      ? "Suggest a calm 2-minute starter step and short tidy checklist for this space."
+      : feature === "snap-to-tasks"
+        ? "Extract concrete, editable tasks from this board, desk, or list."
+        : "Extract dates and topics.";
+  const userContent = isVisionFeature
+    ? [
+        {
+          type: "text",
+          text:
+            typeof body.note === "string" && body.note.trim()
+              ? body.note.trim()
+              : visionDefaultPrompt,
+        },
+        {
+          type: "image_url",
+          image_url: { url: `data:${String(body.mimeType)};base64,${String(body.imageBase64)}` },
+        },
+      ]
+    : JSON.stringify(body);
 
   let upstreamRes: Response;
   try {

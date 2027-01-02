@@ -68,6 +68,8 @@ const allowedFields: Record<string, string[]> = {
   "teach-back": ["topic", "explanation"],
   "practice-room": ["scenario", "prompt", "turn", "history"],
   "photo-to-plan": ["imageBase64", "mimeType", "note"],
+  "snap-to-tasks": ["imageBase64", "mimeType", "note"],
+  "room-reset": ["imageBase64", "mimeType", "note"],
 };
 
 export function validatePayload(input: unknown): RecordValue | null {
@@ -125,6 +127,8 @@ export function validatePayload(input: unknown): RecordValue | null {
         );
       break;
     case "photo-to-plan":
+    case "snap-to-tasks":
+    case "room-reset":
       valid =
         typeof input.imageBase64 === "string" &&
         input.imageBase64.length > 0 &&

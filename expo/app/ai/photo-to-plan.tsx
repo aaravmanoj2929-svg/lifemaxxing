@@ -1,11 +1,9 @@
-import * as ImageManipulator from "expo-image-manipulator";
-import * as ImagePicker from "expo-image-picker";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 
 import { AISheet } from "@/components/ai/AISheet";
-import { QuietButton } from "@/components/parts";
+import { CameraCaptureCard, type CapturedPhoto } from "@/components/ai/CameraCaptureCard";
 import { T } from "@/components/T";
 import { useToast } from "@/components/ui/Toast";
 import { callAIFeature, grantAIConsent, hasAIConsent } from "@/lib/ai/client";
@@ -16,6 +14,7 @@ import { isValidDateKey } from "@/lib/study";
 import { useThemeColors } from "@/lib/theme";
 
 export default function PhotoToPlanScreen() {
+  const params = useLocalSearchParams<{ launch?: string }>();
   const c = useThemeColors();
   const toast = useToast();
 
@@ -25,66 +24,32 @@ export default function PhotoToPlanScreen() {
   const [isSample, setIsSample] = useState(false);
   const [note, setNote] = useState("");
   // Held strictly in memory for the single upload and cleared on unmount/discard/accept.
-  const [imageBase64, setImageBase64] = useState<string | null>(null);
-  const [pickerMessage, setPickerMessage] = useState("");
+  const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
   const [draft, setDraft] = useState<PhotoToPlanResponse | null>(null);
   const [confirmedDates, setConfirmedDates] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     return () => {
-      setImageBase64(null);
+      setPhoto(null);
     };
   }, []);
 
-  const pickAndShrinkPhoto = async (useCamera: boolean) => {
-    setPickerMessage("");
-    if (Platform.OS === "web" && useCamera) {
-      setPickerMessage("Camera capture is available in the phone app.");
-      return;
-    }
-    try {
-      const perm = useCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        setPickerMessage("Permission denied. Allow photo access in Settings to scan a timetable.");
-        return;
-      }
-      const picked = useCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
-
-      if (picked.canceled || !picked.assets[0]) return;
-      const asset = picked.assets[0];
-      const resized = await ImageManipulator.manipulateAsync(
-        asset.uri,
-        [{ resize: { width: 1024 } }],
-        { compress: 0.65, format: ImageManipulator.SaveFormat.JPEG, base64: true },
-      );
-      if (!resized.base64) {
-        setPickerMessage("Could not prepare that image. Try another photo.");
-        return;
-      }
-      setImageBase64(resized.base64);
-      setPickerMessage("Photo shrunk and ready. It will not be saved after upload.");
-    } catch {
-      setPickerMessage("Photo scanning requires a development build with expo-image-picker.");
-    }
-  };
+  const autoLaunch =
+    params.launch === "camera" ? "camera" : params.launch === "library" ? "library" : undefined;
 
   const runLiveRequest = async () => {
-    if (!imageBase64) return;
+    if (!photo) return;
     setStatus("loading");
     setErrorMessage("");
     setIsSample(false);
     const res = await callAIFeature({
       feature: "photo-to-plan",
-      imageBase64,
-      mimeType: "image/jpeg",
+      imageBase64: photo.base64,
+      mimeType: photo.mimeType,
       note: note.trim() || undefined,
     });
     // Never keep the photo after sending.
-    setImageBase64(null);
+    setPhoto(null);
     if (!res.ok) {
       setErrorMessage(res.message);
       setStatus(res.kind === "disabled" ? "error" : res.kind);
@@ -98,7 +63,7 @@ export default function PhotoToPlanScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!imageBase64) return;
+    if (!photo) return;
     const consented = await hasAIConsent("photo-to-plan");
     if (!consented) {
       setStatus("consent");
@@ -135,13 +100,13 @@ export default function PhotoToPlanScreen() {
       });
       saved++;
     }
-    setImageBase64(null);
+    setPhoto(null);
     toast.show({ message: `Saved ${saved} confirmed ${saved === 1 ? "date" : "dates"} to Study room` });
     router.back();
   };
 
   const handleDiscard = () => {
-    setImageBase64(null);
+    setPhoto(null);
     router.back();
   };
 
@@ -167,7 +132,7 @@ export default function PhotoToPlanScreen() {
         isSample={isSample}
         remainingToday={remainingToday}
         submitLabel="Read dates from photo"
-        submitDisabled={!imageBase64}
+        submitDisabled={!photo}
         onSubmit={handleSubmit}
         onApproveConsent={async () => {
           await grantAIConsent("photo-to-plan");
@@ -183,16 +148,13 @@ export default function PhotoToPlanScreen() {
         onDiscard={handleDiscard}
         footerNote="Requires a new development build and an image-capable server model."
         inputContent={
-          <View style={{ gap: 10 }}>
-            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
-              <QuietButton label="Choose photo" icon="photo" onPress={() => pickAndShrinkPhoto(false)} />
-              <QuietButton label="Take photo" icon="camera" onPress={() => pickAndShrinkPhoto(true)} />
-            </View>
-            {pickerMessage ? (
-              <T size={13} tone="muted">
-                {pickerMessage}
-              </T>
-            ) : null}
+          <View style={{ gap: 12 }}>
+            <CameraCaptureCard
+              photo={photo}
+              onPhotoChange={setPhoto}
+              permissionHint="Permission denied. Allow photo access in Settings to scan a timetable."
+              autoLaunch={autoLaunch}
+            />
             <TextInput
               accessibilityLabel="Optional note"
               value={note}
