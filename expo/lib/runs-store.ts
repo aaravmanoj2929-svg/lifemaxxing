@@ -12,6 +12,7 @@ import {
   resumeActiveRun,
   type Run,
 } from "./run-math";
+import { createSerialQueue } from "./serial-queue";
 import { serializeRunData } from "./run-serialization";
 import { newId, recordLinkedCompletion, removeCompletionBySource } from "./store";
 
@@ -31,17 +32,24 @@ let snapshot: RunsSnapshot = {
 let runsReady = false;
 const listeners = new Set<() => void>();
 let persistTimer: ReturnType<typeof setTimeout> | undefined;
+let persistedSegments: Point[][] | undefined;
 
 function emit() {
   for (const listener of listeners) listener();
 }
 
-async function flushToStorage(data: RunsSnapshot) {
-  try {
-    await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(data));
-  } catch {
-    // Keep in-memory state responsive even if storage briefly fails.
-  }
+// Serialize foreground checkpoints and background updates within the JS runtime.
+const withStorageLock = createSerialQueue();
+
+function flushToStorage(data: RunsSnapshot): Promise<void> {
+  return withStorageLock(async () => {
+    try {
+      await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(data));
+      persistedSegments = data.activeRun?.run.segments;
+    } catch {
+      // Keep in-memory state responsive if storage briefly fails.
+    }
+  });
 }
 
 function commit(next: RunsSnapshot, immediate = false) {
@@ -79,7 +87,7 @@ export async function hydrateRuns(): Promise<RunsSnapshot> {
   return snapshot;
 }
 
-void hydrateRuns();
+const initialHydration = hydrateRuns();
 
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -97,6 +105,16 @@ const getRunHistory = () => snapshot.runs;
 /** Screens that only display completed runs need not render on each GPS point. */
 export function useRunHistory(): Run[] {
   return useSyncExternalStore(subscribe, getRunHistory, getRunHistory);
+}
+
+const getRunResumeKey = () => {
+  const active = snapshot.activeRun;
+  return active ? `${active.run.id}:${active.status}:${formatDistanceLabel(active.run.metres)}` : "";
+};
+
+/** Subscribe only when the displayed resume information changes. */
+export function useRunResumeKey(): string {
+  return useSyncExternalStore(subscribe, getRunResumeKey, getRunResumeKey);
 }
 
 export function useRunsReady(): boolean {
@@ -152,6 +170,9 @@ export function recordRunPoint(candidate: Point, forceSave = false): boolean {
 export function saveActiveRunCheckpoint(now = Date.now()) {
   const cur = snapshot.activeRun;
   if (!cur) return;
+  // Elapsed time is derived from timestamps while running. Avoid rewriting
+  // the full checkpoint when no new GPS points have been recorded.
+  if (cur.status === "running" && cur.run.segments === persistedSegments) return;
   const activeMs = computeActiveMs(cur, now);
   commit(
     {
@@ -221,37 +242,43 @@ export function clearAllRuns() {
 /** Applies background-delivered points directly against persisted AsyncStorage (safe when JS UI is suspended). */
 export async function appendPointsFromBackgroundTask(points: Point[]): Promise<void> {
   if (!points.length) return;
+  await initialHydration;
   try {
-    const raw = await AsyncStorage.getItem(RUNS_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as Partial<RunsSnapshot>;
-    const cur = parsed.activeRun;
-    if (!cur || cur.status !== "running") return;
-    let run = cur.run;
-    let changed = false;
-    for (const pt of points) {
-      const res = appendPointToRun(run, pt);
-      if (res.accepted) {
-        run = res.run;
-        changed = true;
+    await withStorageLock(async () => {
+      const raw = await AsyncStorage.getItem(RUNS_STORAGE_KEY);
+      if (!raw) return;
+      const persisted = JSON.parse(raw) as Partial<RunsSnapshot>;
+      const current = snapshot.activeRun;
+      // A paused, finished or replaced run must never be resurrected by a late task.
+      if (!current || current.status !== "running" ||
+          persisted.activeRun?.run.id !== current.run.id ||
+          persisted.activeRun.status !== "running") return;
+
+      let run = current.run;
+      let changed = false;
+      for (const point of points) {
+        const result = appendPointToRun(run, point);
+        if (result.accepted) {
+          run = result.run;
+          changed = true;
+        }
       }
-    }
-    if (!changed) return;
-    const now = Date.now();
-    const nextActive: ActiveRunState = {
-      ...cur,
-      run: { ...run, activeMs: computeActiveMs({ ...cur, run }, now) },
-      lastSavedAt: now,
-    };
-    const nextSnapshot: RunsSnapshot = {
-      runs: Array.isArray(parsed.runs) ? parsed.runs : snapshot.runs,
-      activeRun: nextActive,
-      screenOffOptIn: Boolean(parsed.screenOffOptIn),
-    };
-    snapshot = nextSnapshot;
-    await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(nextSnapshot));
-    emit();
+      if (!changed) return;
+      const now = Date.now();
+      snapshot = {
+        ...snapshot,
+        activeRun: {
+          ...current,
+          run: { ...run, activeMs: computeActiveMs({ ...current, run }, now) },
+          lastSavedAt: now,
+        },
+      };
+      const updated = snapshot;
+      emit();
+      await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(updated));
+      persistedSegments = updated.activeRun?.run.segments;
+    });
   } catch {
-    // Ignore background storage read glitches; next point will retry.
+    // A later background delivery can retry after a transient storage failure.
   }
 }

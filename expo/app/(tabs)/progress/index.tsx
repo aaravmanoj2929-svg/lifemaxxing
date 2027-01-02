@@ -21,7 +21,7 @@ import { formatCents, monthlySpendingTotals, savingsProgress } from "@/lib/money
 import { formatDistanceLabel, formatElapsed } from "@/lib/run-math";
 import { useRunHistory } from "@/lib/runs-store";
 import { formatSleepDuration } from "@/lib/sleep";
-import * as FileSystem from "expo-file-system/legacy";
+import { saveFile } from "@/lib/save-file";
 import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 import { minutesText } from "@/lib/words";
@@ -37,17 +37,25 @@ export default function Progress() {
   const clearance = useTabBarClearance();
   const data = p.prefs.density === "data";
 
-  const marks = useMemo(() => {
+  const dailyMinutes = useMemo(() => {
     const per = new Map<string, number>();
     for (const x of p.completions) per.set(x.date, (per.get(x.date) ?? 0) + x.minutes);
-    const out: Record<string, DayMark> = {};
-    for (const [k, m] of per) out[k] = { level: m >= 45 ? 3 : m >= 20 ? 2 : 1, label: `${m} minutes` };
-    return out;
+    return per;
   }, [p.completions]);
+  const marks = useMemo(() => {
+    const out: Record<string, DayMark> = {};
+    for (const [k, m] of dailyMinutes) out[k] = { level: m >= 45 ? 3 : m >= 20 ? 2 : 1, label: `${m} minutes` };
+    return out;
+  }, [dailyMinutes]);
+  const healthMinutes = useMemo(() => {
+    const per = new Map<string, number>();
+    for (const x of p.healthLogs ?? []) per.set(x.date, (per.get(x.date) ?? 0) + (x.minutes ?? 0));
+    return per;
+  }, [p.healthLogs]);
 
-  const recent = [...p.completions].sort((a, b) => b.at - a.at).slice(0, 8);
-  const areas = [...new Set([...p.prefs.domains, ...p.completions.map((x) => x.domain)])];
-  const totalMinutes = p.completions.reduce((s, x) => s + x.minutes, 0);
+  const recent = useMemo(() => [...p.completions].sort((a, b) => b.at - a.at).slice(0, 8), [p.completions]);
+  const areas = [...new Set([...p.prefs.domains, ...d.completionIndex.countByDomain.keys()])];
+  const totalMinutes = [...dailyMinutes.values()].reduce((sum, minutes) => sum + minutes, 0);
   const [logOpen, setLogOpen] = useState(false);
   const [logKind, setLogKind] = useState<HealthLogKind>("movement");
   const [logMinutes, setLogMinutes] = useState("20");
@@ -71,12 +79,7 @@ export default function Progress() {
           format === "csv"
             ? formatActivityCsv(p.completions, p.healthLogs ?? [], opts)
             : formatActivityJson(p.completions, p.healthLogs ?? [], opts);
-        const uri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "") + "lifemaxxing-activity." + format;
-        await FileSystem.writeAsStringAsync(uri, body, { encoding: FileSystem.EncodingType.UTF8 });
-        Alert.alert(
-          "Export ready",
-          `Saved locally as lifemaxxing-activity.${format}${includeRoutes ? " (with routes)" : " (without GPS routes)"}.`,
-        );
+        await saveFile(`lifemaxxing-activity.${format}`, body, format === "csv" ? "text/csv" : "application/json");
       } catch {
         Alert.alert("Export unavailable", "Your data is still stored locally on this device.");
       } finally {
@@ -413,8 +416,7 @@ export default function Progress() {
               <View className="flex-row items-end" style={{ height: 116, gap: 8 }}>
                 {weekKeys(today).map((key) => {
                   const minutes =
-                    p.completions.filter((x) => x.date === key).reduce((sum, x) => sum + x.minutes, 0) +
-                    (p.healthLogs ?? []).filter((x) => x.date === key).reduce((sum, x) => sum + (x.minutes ?? 0), 0);
+                    (dailyMinutes.get(key) ?? 0) + (healthMinutes.get(key) ?? 0);
                   return (
                     <View
                       key={key}
@@ -464,7 +466,7 @@ export default function Progress() {
             <View className="mt-group">
               <SectionTitle>Area progress</SectionTitle>
               {areas.map((id, i) => {
-                const count = p.completions.filter((x) => x.domain === id).length;
+                const count = d.completionIndex.countByDomain.get(id) ?? 0;
                 const s = skillStep(count);
                 return (
                   <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${domainOf(p, id).short}: ${s.name}, ${count} sessions`} onPress={() => router.push({ pathname: "/domain/[id]", params: { id } })} className="active:opacity-60">

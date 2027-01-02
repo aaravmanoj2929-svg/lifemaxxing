@@ -3,23 +3,24 @@
 //   - LOVABLE_API_KEY (managed automatically; all requests go through Lovable's AI Gateway)
 //   - AI_MODEL (optional model override; optional image-capable override via AI_IMAGE_MODEL)
 //   - AI_ENABLED ("false" turns all AI endpoints off cleanly)
+//   - AI_QUOTA_REDIS_URL and AI_QUOTA_REDIS_TOKEN (Upstash Redis REST endpoint and token)
 //   - ALLOWED_ORIGIN (optional exact web origin for CORS; never wildcard with credentials)
 //
 // Privacy & cost guarantees:
 //   - Verifies signed-in Supabase user from Authorization Bearer JWT.
 //   - Never logs prompts or user content.
 //   - Limits input to 2,000 chars and output to 600 tokens.
-//   - Enforces 10 requests per user per UTC day (in-memory per isolate until a DB rate-limit table is approved).
+//   - Enforces 10 requests per user per UTC day using a shared atomic counter.
 //   - Stops immediately on signs of immediate danger before calling the model.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { payloadSafetyText, readBoundedJson, validatePayload } from "./request.ts";
+import { consumeSharedQuota } from "./quota.ts";
 
-const MAX_INPUT_CHARS = 2000;
 const MAX_OUTPUT_TOKENS = 600;
 const DAILY_LIMIT = 10;
 const PRACTICE_MAX_TURNS = 5;
 const TEACH_BACK_MAX_QUESTIONS = 3;
-const MAX_IMAGE_BASE64_CHARS = 2_000_000; // ~1.5 MB after shrinking on device
 
 const SAFETY_MESSAGE =
   "I can't help with this right now. If you might be in immediate danger, please contact your local emergency services or reach out to a trusted person right away.";
@@ -33,8 +34,6 @@ const DANGER_PATTERNS: RegExp[] = [
   /\boverdose\b/i,
   /\bimmediate danger\b/i,
 ];
-
-const dailyCounts = new Map<string, { day: string; count: number }>();
 
 function corsHeaders(req: Request): Record<string, string> {
   const allowed = Deno.env.get("ALLOWED_ORIGIN");
@@ -57,18 +56,6 @@ function json(body: unknown, status: number, headers: Record<string, string>): R
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function consumeDailyQuota(userId: string): { allowed: boolean; remaining: number } {
-  const day = todayUtc();
-  const prev = dailyCounts.get(userId);
-  const current = prev && prev.day === day ? prev.count : 0;
-  if (current >= DAILY_LIMIT) {
-    return { allowed: false, remaining: 0 };
-  }
-  const next = current + 1;
-  dailyCounts.set(userId, { day, count: next });
-  return { allowed: true, remaining: Math.max(0, DAILY_LIMIT - next) };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -94,73 +81,6 @@ function isDateKey(value: unknown): value is string {
 
 function detectDanger(text: string): boolean {
   return DANGER_PATTERNS.some((re) => re.test(text));
-}
-
-function extractSafetyText(body: Record<string, unknown>): string {
-  const feature = body.feature;
-  if (feature === "goal-to-chapter") {
-    const answers = Array.isArray(body.answers)
-      ? body.answers.filter((x) => typeof x === "string")
-      : [];
-    return `${typeof body.goal === "string" ? body.goal : ""} ${answers.join(" ")}`;
-  }
-  if (feature === "unstick") return typeof body.blocker === "string" ? body.blocker : "";
-  if (feature === "brain-dump") return typeof body.text === "string" ? body.text : "";
-  if (feature === "teach-back") {
-    return `${typeof body.topic === "string" ? body.topic : ""} ${typeof body.explanation === "string" ? body.explanation : ""}`;
-  }
-  if (feature === "practice-room") {
-    const hist = Array.isArray(body.history)
-      ? body.history
-          .filter(
-            (m): m is Record<string, unknown> =>
-              isRecord(m) && m.role === "user" && typeof m.text === "string",
-          )
-          .map((m) => String(m.text))
-      : [];
-    return `${typeof body.prompt === "string" ? body.prompt : ""} ${hist.join(" ")}`;
-  }
-  if (feature === "photo-to-plan") return typeof body.note === "string" ? body.note : "";
-  return "";
-}
-
-function validateRequest(body: Record<string, unknown>): string | null {
-  const feature = body.feature;
-  const allowed = [
-    "goal-to-chapter",
-    "unstick",
-    "brain-dump",
-    "teach-back",
-    "practice-room",
-    "photo-to-plan",
-  ];
-  if (typeof feature !== "string" || !allowed.includes(feature)) return "invalid_feature";
-
-  if (feature === "photo-to-plan") {
-    if (typeof body.imageBase64 !== "string" || !body.imageBase64.length) return "missing_image";
-    if (body.imageBase64.length > MAX_IMAGE_BASE64_CHARS) return "image_too_large";
-    if (body.mimeType !== "image/jpeg" && body.mimeType !== "image/png") return "invalid_mime";
-    if (typeof body.note === "string" && body.note.length > MAX_INPUT_CHARS)
-      return "input_too_long";
-    return null;
-  }
-
-  const text = extractSafetyText(body);
-  if (!text.trim()) return "empty_input";
-  if (text.length > MAX_INPUT_CHARS) return "input_too_long";
-
-  if (feature === "practice-room") {
-    const turn = body.turn;
-    if (
-      typeof turn !== "number" ||
-      !Number.isInteger(turn) ||
-      turn < 1 ||
-      turn > PRACTICE_MAX_TURNS
-    ) {
-      return "invalid_turn";
-    }
-  }
-  return null;
 }
 
 function buildSystemPrompt(feature: string): string {
@@ -324,36 +244,43 @@ Deno.serve(async (req: Request) => {
     return json({ error: "unauthorized" }, 401, headers);
   }
 
-  let body: unknown;
+  let rawBody: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return json({ error: "invalid_json" }, 400, headers);
+    rawBody = await readBoundedJson(req);
+  } catch (error) {
+    const tooLarge = error instanceof Error && error.message === "body_too_large";
+    return json(
+      { error: tooLarge ? "body_too_large" : "invalid_json" },
+      tooLarge ? 413 : 400,
+      headers,
+    );
   }
-  if (!isRecord(body)) return json({ error: "invalid_body" }, 400, headers);
+  const body = validatePayload(rawBody);
+  if (!body) return json({ error: "invalid_body" }, 400, headers);
 
-  const reqError = validateRequest(body);
-  if (reqError) return json({ error: reqError }, 400, headers);
-
-  if (detectDanger(extractSafetyText(body))) {
+  // Check every accepted text field, including task lists and practice history.
+  if (detectDanger(payloadSafetyText(body))) {
     return json({ safety: true, message: SAFETY_MESSAGE }, 200, headers);
   }
 
-  const quota = consumeDailyQuota(authData.user.id);
-  if (!quota.allowed) {
-    return json({ error: "limit_reached", remainingToday: 0 }, 429, headers);
-  }
-
-  // Lovable AI Gateway: the key is managed automatically and stays on the server.
+  // The gateway key stays on the server. Check configuration before charging quota.
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   const textModel = Deno.env.get("AI_MODEL") ?? "openai/gpt-6.1-sol";
   const model =
     body.feature === "photo-to-plan" ? (Deno.env.get("AI_IMAGE_MODEL") ?? textModel) : textModel;
   const endpoint = "https://ai.gateway.lovable.dev/v1/chat/completions";
+  if (!apiKey || !model) return json({ error: "ai_disabled" }, 503, headers);
 
-  if (!apiKey || !model) {
-    return json({ error: "ai_disabled" }, 503, headers);
-  }
+  const quota = await consumeSharedQuota(
+    authData.user.id,
+    todayUtc(),
+    DAILY_LIMIT,
+    Deno.env.get("AI_QUOTA_REDIS_URL"),
+    Deno.env.get("AI_QUOTA_REDIS_TOKEN"),
+  );
+  // Fail closed if the shared limiter is unavailable.
+  if (!quota) return json({ error: "quota_unavailable" }, 503, headers);
+  if (!quota.allowed) return json({ error: "limit_reached", remainingToday: 0 }, 429, headers);
 
   const feature = String(body.feature);
   const userContent =
@@ -377,6 +304,7 @@ Deno.serve(async (req: Request) => {
   try {
     upstreamRes = await fetch(endpoint, {
       method: "POST",
+      signal: AbortSignal.timeout(30000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",

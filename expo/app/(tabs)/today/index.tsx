@@ -747,7 +747,7 @@ export default function Today() {
                   accessibilityLabel="Sign in to run AI helpers"
                   onPress={() => {
                     tick();
-                    router.push("/account");
+                    router.push("/sign-in");
                   }}
                   hitSlop={6}
                   className="active:opacity-70"

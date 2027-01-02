@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useNow } from "@/components/native/useNow";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { HeaderActions } from "@/components/native";
 import { Chip, DomainArt, Group } from "@/components/parts";
@@ -64,6 +65,7 @@ const renderActivity = ({ item }: { item: Activity }) => (
 
 export default function Explore() {
   const d = useDay();
+  const hour = useNow("hour").getHours();
   const toast = useToast();
   const burnt = useBurnt();
   const c = useThemeColors();
@@ -125,10 +127,10 @@ export default function Explore() {
         goals: p.goals,
         exams: p.exams,
         today: d.today,
-        hour: new Date().getHours(),
+        hour,
         blockedIds,
       }),
-    [blockedIds, d.today, p.exams, p.goals, p.prefs, visible],
+    [blockedIds, d.today, hour, p.exams, p.goals, p.prefs, visible],
   );
 
   const tryAgain = useMemo(
