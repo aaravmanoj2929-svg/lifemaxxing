@@ -100,13 +100,18 @@ export function useAppState(): AppState {
     () => initialState,
   );
 }
-export function useProfile(): Profile {
-  const s = useAppState();
-  const profile = s.profiles[s.activeId] ?? Object.values(s.profiles)[0];
-  if (!profile) {
-    throw new Error("No active profile available");
-  }
+const getActiveProfile = (): Profile => {
+  const profile = state.profiles[state.activeId] ?? Object.values(state.profiles)[0];
+  if (!profile) throw new Error("No active profile available");
   return profile;
+};
+const getInitialProfile = (): Profile => {
+  const profile = initialState.profiles[initialState.activeId];
+  if (!profile) throw new Error("No initial profile available");
+  return profile;
+};
+export function useProfile(): Profile {
+  return useSyncExternalStore(subscribe, getActiveProfile, getInitialProfile);
 }
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;

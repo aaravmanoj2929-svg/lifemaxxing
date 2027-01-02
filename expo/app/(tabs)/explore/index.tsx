@@ -51,6 +51,15 @@ const filters: { id: Filter; label: string }[] = [
   { id: "mine", label: "My own" },
 ];
 
+// Stable list callbacks avoid recreating row renderers on every screen update.
+const activityKey = (activity: Activity) => activity.id;
+const ActivitySeparator = () => <View className="ml-[88px] h-hairline bg-border" />;
+const renderActivity = ({ item }: { item: Activity }) => (
+  <View className="px-margin">
+    <QuestRow activity={item} picture note={getActivityGuide(item).whatYouDo} />
+  </View>
+);
+
 export default function Explore() {
   const d = useDay();
   const toast = useToast();
@@ -102,6 +111,16 @@ export default function Explore() {
   );
 
   const activeFilterLabel = filter !== "all" ? filters.find((f) => f.id === filter)?.label : undefined;
+
+  const activitiesByDomain = useMemo(() => {
+    const groups = new Map<string, Activity[]>();
+    for (const activity of visible) {
+      const group = groups.get(activity.domain);
+      if (group) group.push(activity);
+      else groups.set(activity.domain, [activity]);
+    }
+    return groups;
+  }, [visible]);
 
   const results = useMemo(() => {
     if (!searching) return [];
@@ -384,7 +403,7 @@ export default function Explore() {
       ) : (
         <View className="flex-row flex-wrap px-margin" style={{ gap: 12, rowGap: 20, marginTop: 4 }}>
           {tiles.map((dom) => {
-            const acts = visible.filter((a) => a.domain === dom.id);
+            const acts = activitiesByDomain.get(dom.id) ?? [];
             const areaGuide = getAreaGuide(dom, acts);
             const chosen = p.prefs.domains.includes(dom.id);
             return (
@@ -426,7 +445,7 @@ export default function Explore() {
       />
       <FlatList
         data={results}
-        keyExtractor={(a) => a.id}
+        keyExtractor={activityKey}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
@@ -440,12 +459,8 @@ export default function Explore() {
             </View>
           ) : undefined
         }
-        ItemSeparatorComponent={() => <View className="ml-[88px] h-hairline bg-border" />}
-        renderItem={({ item }) => (
-          <View className="px-margin">
-            <QuestRow activity={item} picture note={getActivityGuide(item).whatYouDo} />
-          </View>
-        )}
+        ItemSeparatorComponent={ActivitySeparator}
+        renderItem={renderActivity}
         contentContainerStyle={[readable, { paddingTop: 8, paddingBottom: clearance + insets.bottom + 32 }]}
       />
     </KeyboardAvoidingView>

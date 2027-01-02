@@ -1,6 +1,4 @@
-import { guidesOne } from "./activity-guide-one";
-import { guidesThree } from "./activity-guide-three";
-import { guidesTwo } from "./activity-guide-two";
+import { guideGroups } from "./activity-guide-index";
 import type {
   ActivityGuide,
   AreaGuide,
@@ -10,11 +8,21 @@ import type {
 } from "./activity-guide-types";
 import type { Activity, Domain, Level } from "./types";
 
-export const ALL_ACTIVITY_GUIDES: Record<string, ActivityGuide> = {
-  ...guidesOne,
-  ...guidesTwo,
-  ...guidesThree,
-};
+// Static require paths let Metro include each group while deferring evaluation
+// until a guide from that group is requested.
+function loadGuideGroup(group: number): Record<string, ActivityGuide> {
+  if (group === 0) return (require("./activity-guide-one") as typeof import("./activity-guide-one")).guidesOne;
+  if (group === 1) return (require("./activity-guide-two") as typeof import("./activity-guide-two")).guidesTwo;
+  return (require("./activity-guide-three") as typeof import("./activity-guide-three")).guidesThree;
+}
+
+export const ALL_ACTIVITY_GUIDES: Record<string, ActivityGuide> = Object.create(null);
+for (const [id, group] of Object.entries(guideGroups)) {
+  Object.defineProperty(ALL_ACTIVITY_GUIDES, id, {
+    enumerable: true,
+    get: () => loadGuideGroup(group)[id],
+  });
+}
 
 /** One plain sentence explaining what each area helps with, plus a real concrete example. */
 export const AREA_GUIDES: Record<string, AreaGuide> = {

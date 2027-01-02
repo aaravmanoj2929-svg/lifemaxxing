@@ -12,6 +12,7 @@ import {
   resumeActiveRun,
   type Run,
 } from "./run-math";
+import { serializeRunData } from "./run-serialization";
 import { newId, recordLinkedCompletion, removeCompletionBySource } from "./store";
 
 export const RUNS_STORAGE_KEY = "lifemaxxing.runs.v1";
@@ -37,7 +38,7 @@ function emit() {
 
 async function flushToStorage(data: RunsSnapshot) {
   try {
-    await AsyncStorage.setItem(RUNS_STORAGE_KEY, JSON.stringify(data));
+    await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(data));
   } catch {
     // Keep in-memory state responsive even if storage briefly fails.
   }
@@ -89,6 +90,13 @@ const subscribe = (l: () => void) => {
 
 export function useRunsState(): RunsSnapshot {
   return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+}
+
+const getRunHistory = () => snapshot.runs;
+
+/** Screens that only display completed runs need not render on each GPS point. */
+export function useRunHistory(): Run[] {
+  return useSyncExternalStore(subscribe, getRunHistory, getRunHistory);
 }
 
 export function useRunsReady(): boolean {
@@ -241,7 +249,7 @@ export async function appendPointsFromBackgroundTask(points: Point[]): Promise<v
       screenOffOptIn: Boolean(parsed.screenOffOptIn),
     };
     snapshot = nextSnapshot;
-    await AsyncStorage.setItem(RUNS_STORAGE_KEY, JSON.stringify(nextSnapshot));
+    await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(nextSnapshot));
     emit();
   } catch {
     // Ignore background storage read glitches; next point will retry.

@@ -101,6 +101,9 @@ export function isActivityRelevant(a: Activity, prefs: Prefs): boolean {
 /** Rule-based and explainable: every score part is something the person told the app or did in it. */
 export function rank(all: Activity[], ctx: Ctx): Scored[] {
   const { prefs, today } = ctx;
+  const dismissed = new Set(ctx.dismissed);
+  const favourites = new Set(ctx.favourites);
+  const dailyMinutes = minutesForDay(prefs, today);
   const chosen = new Set(prefs.domains);
   const lastDone = new Map<string, string>();
   for (const c of ctx.completions) {
@@ -120,10 +123,10 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
   }
   const out: Scored[] = [];
   for (const a of all) {
-    if (ctx.dismissed.includes(a.id)) continue;
+    if (dismissed.has(a.id)) continue;
     if (tooHardSet.has(a.id)) continue;
     if (!isActivityRelevant(a, prefs)) continue;
-    if (a.minutes > minutesForDay(prefs, today)) continue;
+    if (a.minutes > dailyMinutes) continue;
     const why: string[] = [];
     let score = 0;
     const name = ctx.domainName(a.domain);
@@ -181,7 +184,7 @@ export function rank(all: Activity[], ctx: Ctx): Scored[] {
       score += 8;
       why.push("it needs nothing special");
     }
-    if (ctx.favourites.includes(a.id)) {
+    if (favourites.has(a.id)) {
       score += 10;
       why.push("you marked it as a favourite");
     }
@@ -238,10 +241,16 @@ export const planMinutes = (ids: string[], all: Activity[]) => {
 
 export type DayStat = { key: string; minutes: number; count: number };
 export function weekStats(completions: Completion[], today: string): DayStat[] {
-  return weekKeys(today).map((key) => {
-    const day = completions.filter((c) => c.date === key);
-    return { key, minutes: day.reduce((s, c) => s + c.minutes, 0), count: day.length };
-  });
+  const days = weekKeys(today).map((key) => ({ key, minutes: 0, count: 0 }));
+  const byDate = new Map(days.map((day) => [day.key, day]));
+  for (const completion of completions) {
+    const day = byDate.get(completion.date);
+    if (day) {
+      day.minutes += completion.minutes;
+      day.count++;
+    }
+  }
+  return days;
 }
 
 const steps = [1, 3, 6, 10, 15];

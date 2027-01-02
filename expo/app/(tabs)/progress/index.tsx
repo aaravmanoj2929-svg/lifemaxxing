@@ -19,7 +19,7 @@ import { addHealthLog, domainOf } from "@/lib/store";
 import { formatActivityCsv, formatActivityJson } from "@/lib/activity-export";
 import { formatCents, monthlySpendingTotals, savingsProgress } from "@/lib/money";
 import { formatDistanceLabel, formatElapsed } from "@/lib/run-math";
-import { useRunsState } from "@/lib/runs-store";
+import { useRunHistory } from "@/lib/runs-store";
 import { formatSleepDuration } from "@/lib/sleep";
 import * as FileSystem from "expo-file-system/legacy";
 import { symbolProps } from "@/lib/symbols";
@@ -32,7 +32,7 @@ export default function Progress() {
   const { p, today } = d;
   const c = useThemeColors();
   const burnt = useBurnt();
-  const { runs } = useRunsState();
+  const runs = useRunHistory();
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const data = p.prefs.density === "data";

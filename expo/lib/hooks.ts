@@ -3,65 +3,73 @@ import { useMemo } from "react";
 import { useToast } from "@/components/ui/Toast";
 
 import { getChapterKeepsakes, getGoalChapterState } from "./chapters";
-import { levelFor, rank, streak, totalXp, weekStats } from "./engine";
+import { levelFor, streak, totalXp, weekStats } from "./engine";
 import { success } from "./haptics";
+import { indexCompletions } from "./completion-index";
 import { getBadgesWithProgress, getFreshStartOffer, getNextThreeBadges, pickDailyThree, pickWeeklySideQuest } from "./rewards";
-import { ctxFor } from "./samples";
-import { activitiesOf, completeActivity, undoCompletion, useProfile, useToday } from "./store";
+import { getPlanning } from "./planning-cache";
+import { completeActivity, undoCompletion, useProfile, useToday } from "./store";
 import type { Activity } from "./types";
 
-/** Everything a screen needs about today for the active profile, worked out once per change. */
+// Profiles are updated immutably. Share derived results across mounted screens.
+function computeDay(p: ReturnType<typeof useProfile>, today: string) {
+  const { all, byId, ranked, reasons, ctx } = getPlanning(p, today);
+  const planIds = p.plan[today] ?? [];
+  const plan = planIds.map((id) => byId.get(id)).filter((a): a is Activity => !!a);
+  const doneToday = p.completions.filter((c) => c.date === today);
+  const done = new Set(doneToday.map((c) => c.activityId));
+  const xp = totalXp(p.completions);
+  const days = new Set(p.completions.map((c) => c.date));
+  const activeGoal = p.goals.find((g) => g.status === "active");
+  const chapterState = activeGoal ? getGoalChapterState(activeGoal, p.completions) : null;
+  const chapterKeepsakes = getChapterKeepsakes(p.goals, p.completions);
+  const badges = getBadgesWithProgress(p.completions, p.reviews.length, today, chapterKeepsakes.length);
+  const nextThreeBadges = getNextThreeBadges(badges);
+  const dailyThree = pickDailyThree(plan, ranked, done, p.prefs);
+  const weeklySideQuest = pickWeeklySideQuest(all, ranked, planIds, ctx, p.weeklySideQuest);
+  const freshStartOffer = getFreshStartOffer(p.completions, today, p.freshStartDismissedOn);
+  const gameFeatures = p.prefs.gameFeatures !== false;
+
+  return {
+    p,
+    today,
+    completionIndex: indexCompletions(p.completions, today),
+    all,
+    byId,
+    ranked,
+    reasons,
+    plan,
+    done,
+    doneToday,
+    next: plan.find((a) => !done.has(a.id)),
+    stats: weekStats(p.completions, today),
+    xp,
+    level: levelFor(xp),
+    run: streak(days, today, p.prefs.restDays),
+    lighter: !!p.lighter[today],
+    gameFeatures,
+    activeGoal,
+    chapterState,
+    chapterKeepsakes,
+    badges,
+    nextThreeBadges,
+    dailyThree,
+    weeklySideQuest,
+    freshStartOffer,
+  };
+}
+
+const dayCache = new WeakMap<ReturnType<typeof useProfile>, { today: string; value: ReturnType<typeof computeDay> }>();
+
 export function useDay() {
   const p = useProfile();
   const today = useToday();
   return useMemo(() => {
-    const all = activitiesOf(p);
-    const byId = new Map(all.map((a) => [a.id, a]));
-    const ctx = ctxFor(p, today);
-    const ranked = rank(all, ctx);
-    const reasons = new Map(ranked.map((r) => [r.activity.id, r.reason]));
-    const planIds = p.plan[today] ?? [];
-    const plan = planIds.map((id) => byId.get(id)).filter((a): a is Activity => !!a);
-    const doneToday = p.completions.filter((c) => c.date === today);
-    const done = new Set(doneToday.map((c) => c.activityId));
-    const xp = totalXp(p.completions);
-    const days = new Set(p.completions.map((c) => c.date));
-    const activeGoal = p.goals.find((g) => g.status === "active");
-    const chapterState = activeGoal ? getGoalChapterState(activeGoal, p.completions) : null;
-    const chapterKeepsakes = getChapterKeepsakes(p.goals, p.completions);
-    const badges = getBadgesWithProgress(p.completions, p.reviews.length, today, chapterKeepsakes.length);
-    const nextThreeBadges = getNextThreeBadges(badges);
-    const dailyThree = pickDailyThree(plan, ranked, done, p.prefs);
-    const weeklySideQuest = pickWeeklySideQuest(all, ranked, planIds, ctx, p.weeklySideQuest);
-    const freshStartOffer = getFreshStartOffer(p.completions, today, p.freshStartDismissedOn);
-    const gameFeatures = p.prefs.gameFeatures !== false;
-
-    return {
-      p,
-      today,
-      all,
-      byId,
-      ranked,
-      reasons,
-      plan,
-      done,
-      doneToday,
-      next: plan.find((a) => !done.has(a.id)),
-      stats: weekStats(p.completions, today),
-      xp,
-      level: levelFor(xp),
-      run: streak(days, today, p.prefs.restDays),
-      lighter: !!p.lighter[today],
-      gameFeatures,
-      activeGoal,
-      chapterState,
-      chapterKeepsakes,
-      badges,
-      nextThreeBadges,
-      dailyThree,
-      weeklySideQuest,
-      freshStartOffer,
-    };
+    const cached = dayCache.get(p);
+    if (cached?.today === today) return cached.value;
+    const value = computeDay(p, today);
+    dayCache.set(p, { today, value });
+    return value;
   }, [p, today]);
 }
 
