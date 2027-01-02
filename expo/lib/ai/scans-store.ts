@@ -1,6 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
+import { createSerialQueue } from "../serial-queue";
+
 const SCANS_KEY = "lifemaxxing.ai.scans.v1";
 const MAX_SAVED_SCANS = 10;
 
@@ -22,6 +24,8 @@ export type SavedScanList = {
 
 let cache: SavedScanList[] = [];
 let loaded = false;
+let revision = 0;
+const withStorageLock = createSerialQueue();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -29,15 +33,17 @@ function emit() {
 }
 
 function persist() {
-  AsyncStorage.setItem(SCANS_KEY, JSON.stringify(cache)).catch(() => {});
+  const json = JSON.stringify(cache);
+  void withStorageLock(() => AsyncStorage.setItem(SCANS_KEY, json)).catch(() => {});
 }
 
 function ensureLoaded() {
   if (loaded) return;
   loaded = true;
+  const initialRevision = revision;
   AsyncStorage.getItem(SCANS_KEY)
     .then((raw) => {
-      if (!raw) return;
+      if (!raw || revision !== initialRevision) return;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         cache = parsed.slice(0, MAX_SAVED_SCANS) as SavedScanList[];
@@ -71,12 +77,14 @@ export function saveScanList(entry: Omit<SavedScanList, "createdAt">): SavedScan
   };
   cache = [full, ...cache.filter((x) => x.id !== full.id)].slice(0, MAX_SAVED_SCANS);
   loaded = true;
+  revision++;
   emit();
   persist();
   return full;
 }
 
 export function toggleScanItemDone(listId: string, itemId: string): void {
+  revision++;
   cache = cache.map((list) =>
     list.id === listId
       ? {
@@ -90,7 +98,17 @@ export function toggleScanItemDone(listId: string, itemId: string): void {
 }
 
 export function deleteScanList(listId: string): void {
+  revision++;
   cache = cache.filter((list) => list.id !== listId);
   emit();
   persist();
+}
+
+/** Clear saved task text when the person erases their profile. */
+export function clearSavedScans(): Promise<void> {
+  revision++;
+  loaded = true;
+  cache = [];
+  emit();
+  return withStorageLock(() => AsyncStorage.removeItem(SCANS_KEY));
 }

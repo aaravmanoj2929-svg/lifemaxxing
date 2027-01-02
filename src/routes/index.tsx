@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   DomainArt,
@@ -10,7 +10,8 @@ import {
   SectionTitle,
   WeekChart,
 } from "@/components/lifemaxxing/primitives";
-import { addDays, daysBetween, milestones, planMinutes, skillStep, weekKeys } from "@/lib/engine";
+import { summarizeCompletions } from "@/lib/completion-summary";
+import { addDays, daysBetween, milestones, planMinutes, skillStep } from "@/lib/engine";
 import { useComplete, useDay } from "@/lib/hooks";
 import { addToPlan, domainOf, setLighter, undoCompletion } from "@/lib/store";
 import { archetypes } from "@/lib/themes";
@@ -41,6 +42,7 @@ function LiveElapsed({ startedAt }: { startedAt: number }) {
 function TodayPage() {
   const d = useDay();
   const { p, today, plan, done } = d;
+  const summary = useMemo(() => summarizeCompletions(p.completions, today), [p.completions, today]);
   const { prefs } = p;
   const complete = useComplete();
   const [hour, setHour] = useState(9);
@@ -243,7 +245,6 @@ function TodayPage() {
       );
     }
     if (kind === "creator") {
-      const week = new Set(weekKeys(today));
       const goals = p.goals.filter((g) => g.status === "active");
       return (
         <section>
@@ -251,9 +252,7 @@ function TodayPage() {
           <div className="space-y-4 rounded-[20px] border border-border bg-card p-5">
             {goals.length ? (
               goals.map((g) => {
-                const n = p.completions.filter(
-                  (c) => c.domain === g.domain && week.has(c.date),
-                ).length;
+                const n = summary.weekByDomain.get(g.domain)?.count ?? 0;
                 return (
                   <Meter
                     key={g.id}
@@ -321,12 +320,9 @@ function TodayPage() {
         </section>
       );
     }
-    const week = new Set(weekKeys(today));
     const per = prefs.domains.map((id) => ({
       id,
-      minutes: p.completions
-        .filter((c) => c.domain === id && week.has(c.date))
-        .reduce((s, c) => s + c.minutes, 0),
+      minutes: summary.weekByDomain.get(id)?.minutes ?? 0,
     }));
     const top = Math.max(30, ...per.map((x) => x.minutes));
     const quiet = per.filter((x) => x.minutes === 0);
@@ -366,7 +362,7 @@ function TodayPage() {
         <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-2">
           {prefs.domains.map((id) => {
             const domain = domainOf(p, id);
-            const count = p.completions.filter((c) => c.domain === id).length;
+            const count = summary.countByDomain.get(id) ?? 0;
             return (
               <Link
                 key={id}

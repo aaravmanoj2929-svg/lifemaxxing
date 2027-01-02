@@ -2,6 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useCountdown } from "@/hooks/use-countdown";
+
 import {
   DomainArt,
   PageHeader,
@@ -27,8 +29,13 @@ import {
 import { effortName, levelsText, minutesText } from "@/lib/words";
 
 export const Route = createFileRoute("/activity/$id")({
-  component: ActivityDetailPage,
+  component: ActivityDetailRoute,
 });
+
+function ActivityDetailRoute() {
+  const { id } = Route.useParams();
+  return <ActivityDetailPage key={id} />;
+}
 
 function LiveTimer({ startedAt }: { startedAt: number }) {
   const [now, setNow] = useState(startedAt);
@@ -55,8 +62,7 @@ function ActivityDetailPage() {
 
   const [reflection, setReflection] = useState("");
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const focus = useCountdown((a?.interaction?.workMinutes ?? a?.minutes ?? 0) * 60);
 
   const mode =
     a?.interaction?.mode ??
@@ -67,12 +73,6 @@ function ActivityDetailPage() {
         : a?.reflect
           ? "reflection"
           : "checklist");
-
-  useEffect(() => {
-    if (!a || mode !== "focus" || !timerRunning) return;
-    const timer = window.setInterval(() => setSecondsLeft((v) => Math.max(0, v - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [a, mode, timerRunning]);
 
   if (!a) {
     return (
@@ -192,34 +192,21 @@ function ActivityDetailPage() {
         {mode === "focus" ? (
           <div className="space-y-3">
             <div className="lm-display tabular text-4xl text-foreground">
-              {secondsLeft
-                ? formatClock(secondsLeft)
-                : `${a.interaction?.workMinutes ?? a.minutes}:00`}
+              {formatClock(focus.seconds)}
             </div>
             <p className="text-sm text-muted-foreground">
               Work in one calm block. Pause whenever you need to.
             </p>
             <div className="flex gap-2">
               <PrimaryButton
-                label={timerRunning ? "Pause" : "Start focus"}
+                label={focus.running ? "Pause" : "Start focus"}
                 onClick={() => {
-                  setTimerRunning((value) => {
-                    if (!value && !secondsLeft) {
-                      setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60);
-                    }
-                    return !value;
-                  });
+                  focus.toggle();
                   if (!p.session) startSession(id);
                 }}
                 className="flex-1"
               />
-              <QuietButton
-                label="Reset"
-                onClick={() => {
-                  setTimerRunning(false);
-                  setSecondsLeft((a.interaction?.workMinutes ?? a.minutes) * 60);
-                }}
-              />
+              <QuietButton label="Reset" onClick={focus.reset} />
             </div>
           </div>
         ) : mode === "breath" ? (

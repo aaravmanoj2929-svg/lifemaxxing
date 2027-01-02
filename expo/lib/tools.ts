@@ -1,7 +1,7 @@
 import type { SFSymbol } from "expo-symbols";
 
 import { formatDistanceLabel, type ActiveRunState, type Run } from "./run-math";
-import { formatSleepDuration, getLastSevenSleepEntries } from "./sleep";
+import { formatSleepDuration } from "./sleep";
 import type { Profile } from "./types";
 
 export type ToolId = "run" | "study" | "wind-down" | "money" | "reset" | "project";
@@ -145,6 +145,12 @@ export function formatDistanceKm(metres: number): string {
   return `${km.toFixed(km >= 10 ? 1 : 2).replace(/\.?0+$/, (m) => (m === ".0" || m === ".00" ? "" : m))} km`;
 }
 
+function latestMatching<T extends { at: number }>(items: T[], matches: (item: T) => boolean = () => true): T | undefined {
+  let latest: T | undefined;
+  for (const item of items) if (matches(item) && (!latest || item.at > latest.at)) latest = item;
+  return latest;
+}
+
 /** Returns the real latest-record line for a tool, or null when no real record exists yet. */
 export function getLatestToolRecord(toolId: ToolId, profile: Profile, runs: Run[] = []): string | null {
   switch (toolId) {
@@ -157,23 +163,24 @@ export function getLatestToolRecord(toolId: ToolId, profile: Profile, runs: Run[
       if (exams.length > 0) {
         return `${exams.length} ${exams.length === 1 ? "exam" : "exams"} planned`;
       }
-      const studyLogs = (profile.healthLogs ?? []).filter((x) => x.kind === "study").sort((a, b) => b.at - a.at);
-      const latest = studyLogs[0];
+      const latest = latestMatching(profile.healthLogs ?? [], (x) => x.kind === "study");
       if (!latest?.minutes) return null;
       return `Last study log: ${latest.minutes} min`;
     }
     case "wind-down": {
-      const latestEntry = getLastSevenSleepEntries(profile.sleepEntries ?? [])[0];
+      const latestEntry = (profile.sleepEntries ?? []).reduce<NonNullable<Profile["sleepEntries"]>[number] | undefined>(
+        (latest, item) => !latest || item.date > latest.date || (item.date === latest.date && item.at > latest.at) ? item : latest,
+        undefined,
+      );
       if (latestEntry) return `Last sleep: ${formatSleepDuration(latestEntry.minutes)}`;
-      const sleepLogs = (profile.healthLogs ?? []).filter((x) => x.kind === "sleep").sort((a, b) => b.at - a.at);
-      const latest = sleepLogs[0];
+      const latest = latestMatching(profile.healthLogs ?? [], (x) => x.kind === "sleep");
       if (!latest?.minutes) return null;
       return `Last sleep: ${formatSleepDuration(latest.minutes)}`;
     }
     case "money": {
       const spending = profile.spendingEntries ?? [];
       if (spending.length > 0) {
-        const latest = [...spending].sort((a, b) => b.at - a.at)[0];
+        const latest = latestMatching(spending)!;
         const dollars = (latest.amountCents / 100).toFixed(2);
         return `Latest entry: $${dollars} (${latest.category})`;
       }
@@ -185,8 +192,7 @@ export function getLatestToolRecord(toolId: ToolId, profile: Profile, runs: Run[
       return null;
     }
     case "reset": {
-      const wellLogs = profile.completions.filter((c) => c.domain === "wellbeing").sort((a, b) => b.at - a.at);
-      const latest = wellLogs[0];
+      const latest = latestMatching(profile.completions, (c) => c.domain === "wellbeing");
       return latest ? `Last reset: ${latest.minutes} min` : null;
     }
     case "project": {

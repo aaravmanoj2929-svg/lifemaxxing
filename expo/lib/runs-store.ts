@@ -13,10 +13,11 @@ import {
   type Run,
 } from "./run-math";
 import { createSerialQueue } from "./serial-queue";
-import { serializeRunData } from "./run-serialization";
+import { createRunStorage, LEGACY_RUNS_KEY } from "./run-storage";
 import { newId, recordLinkedCompletion, removeCompletionBySource } from "./store";
 
-export const RUNS_STORAGE_KEY = "lifemaxxing.runs.v1";
+export const RUNS_STORAGE_KEY = LEGACY_RUNS_KEY;
+const runStorage = createRunStorage(AsyncStorage);
 
 export type RunsSnapshot = {
   runs: Run[];
@@ -44,8 +45,10 @@ const withStorageLock = createSerialQueue();
 function flushToStorage(data: RunsSnapshot): Promise<void> {
   return withStorageLock(async () => {
     try {
-      await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(data));
-      persistedSegments = data.activeRun?.run.segments;
+      // A newer edit may have arrived while this write waited in the queue.
+      const latest = data === snapshot ? data : snapshot;
+      await runStorage.write(latest);
+      persistedSegments = latest.activeRun?.run.segments;
     } catch {
       // Keep in-memory state responsive if storage briefly fails.
     }
@@ -67,16 +70,13 @@ function commit(next: RunsSnapshot, immediate = false) {
 
 export async function hydrateRuns(): Promise<RunsSnapshot> {
   try {
-    const raw = await AsyncStorage.getItem(RUNS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<RunsSnapshot>;
-      if (parsed && Array.isArray(parsed.runs)) {
-        snapshot = {
-          runs: parsed.runs,
-          activeRun: parsed.activeRun ?? null,
-          screenOffOptIn: Boolean(parsed.screenOffOptIn),
-        };
-      }
+    const parsed = await runStorage.load();
+    if (parsed) {
+      snapshot = {
+        runs: parsed.runs,
+        activeRun: parsed.activeRun ?? null,
+        screenOffOptIn: Boolean(parsed.screenOffOptIn),
+      };
     }
   } catch {
     // Start cleanly if stored JSON is unreadable.
@@ -162,7 +162,9 @@ export function recordRunPoint(candidate: Point, forceSave = false): boolean {
     run: { ...run, activeMs },
     lastSavedAt: mustPersist ? now : cur.lastSavedAt,
   };
-  commit({ ...snapshot, activeRun: nextActive }, mustPersist);
+  snapshot = { ...snapshot, activeRun: nextActive };
+  emit();
+  if (mustPersist) void flushToStorage(snapshot);
   return true;
 }
 
@@ -245,16 +247,19 @@ export async function appendPointsFromBackgroundTask(points: Point[]): Promise<v
   await initialHydration;
   try {
     await withStorageLock(async () => {
-      const raw = await AsyncStorage.getItem(RUNS_STORAGE_KEY);
-      if (!raw) return;
-      const persisted = JSON.parse(raw) as Partial<RunsSnapshot>;
+      const persisted = await runStorage.readActive();
       const current = snapshot.activeRun;
       // A paused, finished or replaced run must never be resurrected by a late task.
       if (!current || current.status !== "running" ||
-          persisted.activeRun?.run.id !== current.run.id ||
-          persisted.activeRun.status !== "running") return;
+          persisted?.run.id !== current.run.id || persisted.status !== "running") return;
 
-      let run = current.run;
+      const lastPointTime = (active: ActiveRunState) => {
+        const segment = active.run.segments[active.run.segments.length - 1];
+        return segment?.[segment.length - 1]?.at ?? 0;
+      };
+      // A background runtime may have saved points since the UI last loaded.
+      const base = lastPointTime(persisted) > lastPointTime(current) ? persisted : current;
+      let run = base.run;
       let changed = false;
       for (const point of points) {
         const result = appendPointToRun(run, point);
@@ -268,14 +273,14 @@ export async function appendPointsFromBackgroundTask(points: Point[]): Promise<v
       snapshot = {
         ...snapshot,
         activeRun: {
-          ...current,
-          run: { ...run, activeMs: computeActiveMs({ ...current, run }, now) },
+          ...base,
+          run: { ...run, activeMs: computeActiveMs({ ...base, run }, now) },
           lastSavedAt: now,
         },
       };
       const updated = snapshot;
       emit();
-      await AsyncStorage.setItem(RUNS_STORAGE_KEY, serializeRunData(updated));
+      await runStorage.write(updated);
       persistedSegments = updated.activeRun?.run.segments;
     });
   } catch {

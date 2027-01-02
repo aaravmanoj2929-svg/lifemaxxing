@@ -163,18 +163,31 @@ export async function callAIFeature<F extends AIFeatureId>(
     });
 
     if (error) {
-      const msg = (error.message ?? "").toLowerCase();
-      if (msg.includes("429") || msg.includes("limit") || msg.includes("too many")) {
+      // Supabase puts HTTP status and the response body on the error context.
+      const context = (error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+      const status = context?.status;
+      if (status === 429) {
         setRemainingToday(0);
         return { ok: false, kind: "limit", message: "You have used today's 10 suggestions. Try again tomorrow." };
       }
-      if (msg.includes("401") || msg.includes("unauthor")) {
+      if (status === 401) {
         return { ok: false, kind: "signedOut", message: "Please sign in again to continue." };
       }
-      if (msg.includes("503") || msg.includes("disabled")) {
-        return { ok: false, kind: "disabled", message: "AI suggestions are turned off right now." };
+      if (status === 503) {
+        let code: unknown;
+        try {
+          const body = (await context?.json?.()) as { error?: unknown } | undefined;
+          code = body?.error;
+        } catch { /* The response may not contain JSON. */ }
+        return {
+          ok: false,
+          kind: "disabled",
+          message: code === "quota_unavailable"
+            ? "AI is temporarily unavailable because the usage limit service is offline. Try again later."
+            : "AI suggestions are unavailable right now. Try again later.",
+        };
       }
-      if (msg.includes("network") || msg.includes("fetch") || msg.includes("offline")) {
+      if (error.name === "FunctionsFetchError") {
         return { ok: false, kind: "offline", message: "You're offline. Everything else still works." };
       }
       return { ok: false, kind: "error", message: "That didn't go through. You can try again." };

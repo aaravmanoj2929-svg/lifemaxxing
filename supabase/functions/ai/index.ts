@@ -15,7 +15,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { payloadSafetyText, readBoundedJson, validatePayload } from "./request.ts";
-import { consumeSharedQuota } from "./quota.ts";
+import { consumeSharedQuota, refundSharedQuota } from "./quota.ts";
 
 const MAX_OUTPUT_TOKENS = 600;
 const DAILY_LIMIT = 10;
@@ -322,16 +322,27 @@ Deno.serve(async (req: Request) => {
   const endpoint = "https://ai.gateway.lovable.dev/v1/chat/completions";
   if (!apiKey || !model) return json({ error: "ai_disabled" }, 503, headers);
 
+  const quotaDay = todayUtc();
+  const reservationId = crypto.randomUUID();
+  const quotaUrl = Deno.env.get("AI_QUOTA_REDIS_URL");
+  const quotaToken = Deno.env.get("AI_QUOTA_REDIS_TOKEN");
   const quota = await consumeSharedQuota(
     authData.user.id,
-    todayUtc(),
+    quotaDay,
     DAILY_LIMIT,
-    Deno.env.get("AI_QUOTA_REDIS_URL"),
-    Deno.env.get("AI_QUOTA_REDIS_TOKEN"),
+    quotaUrl,
+    quotaToken,
+    fetch,
+    reservationId,
   );
   // Fail closed if the shared limiter is unavailable.
   if (!quota) return json({ error: "quota_unavailable" }, 503, headers);
   if (!quota.allowed) return json({ error: "limit_reached", remainingToday: 0 }, 429, headers);
+
+  const gatewayFailure = async (error: string) => {
+    await refundSharedQuota(authData.user.id, quotaDay, reservationId, quotaUrl, quotaToken);
+    return json({ error }, 502, headers);
+  };
 
   const feature = String(body.feature);
   const visionDefaultPrompt =
@@ -376,11 +387,11 @@ Deno.serve(async (req: Request) => {
       }),
     });
   } catch {
-    return json({ error: "upstream_failed" }, 502, headers);
+    return await gatewayFailure("upstream_failed");
   }
 
   if (!upstreamRes.ok) {
-    return json({ error: "upstream_failed" }, 502, headers);
+    return await gatewayFailure("upstream_failed");
   }
 
   let parsedRaw: unknown;
@@ -389,15 +400,15 @@ Deno.serve(async (req: Request) => {
       choices?: { message?: { content?: string } }[];
     };
     const content = completion.choices?.[0]?.message?.content;
-    if (!content) return json({ error: "invalid_output" }, 502, headers);
+    if (!content) return await gatewayFailure("invalid_output");
     parsedRaw = JSON.parse(content);
   } catch {
-    return json({ error: "invalid_output" }, 502, headers);
+    return await gatewayFailure("invalid_output");
   }
 
   const validated = validateOutput(feature, parsedRaw);
   if (!validated) {
-    return json({ error: "invalid_output" }, 502, headers);
+    return await gatewayFailure("invalid_output");
   }
 
   return json({ data: validated, remainingToday: quota.remaining }, 200, headers);
