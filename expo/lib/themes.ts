@@ -1,4 +1,4 @@
-import type { AccentId, Appearance, ArchetypeId, ThemeId } from "./types";
+import type { AccentId, Appearance, ArchetypeId, FontChoice, ThemeId } from "./types";
 
 export type Tokens = {
   background: string;
@@ -155,14 +155,61 @@ export const themes: Record<ThemeId, ThemeDef> = {
 
 export const themeOrder: ThemeId[] = ["universal", "editorial", "performance", "studio", "architect", "nature"];
 
-export const accents: Record<Exclude<AccentId, "theme">, { name: string; light: [string, string]; dark: [string, string] }> = {
-  ink: { name: "Ink", light: ["#2a2522", "#ffffff"], dark: ["#f3eadd", "#191513"] },
-  cobalt: { name: "Cobalt", light: ["#1f3fa6", "#ffffff"], dark: ["#8fa6f2", "#0d1433"] },
-  amber: { name: "Amber", light: ["#a84e00", "#ffffff"], dark: ["#ffb340", "#1f1200"] },
-  sage: { name: "Sage", light: ["#3e6b57", "#ffffff"], dark: ["#9ccfb4", "#0c2318"] },
-  clay: { name: "Clay", light: ["#b0432a", "#ffffff"], dark: ["#ff8f73", "#2a0a02"] },
+export const accents: Record<
+  Exclude<AccentId, "theme">,
+  { name: string; mood: string; light: [string, string]; dark: [string, string] }
+> = {
+  ink: { name: "Ink", mood: "Quiet charcoal and crisp restraint.", light: ["#2a2522", "#ffffff"], dark: ["#f3eadd", "#191513"] },
+  slate: { name: "Dusk", mood: "Soft slate blue for calm focus.", light: ["#3b536b", "#ffffff"], dark: ["#a2bdd8", "#0d1a26"] },
+  cobalt: { name: "Cobalt", mood: "Clear academic blue, steady and sharp.", light: ["#1f3fa6", "#ffffff"], dark: ["#8fa6f2", "#0d1433"] },
+  sage: { name: "Sage", mood: "Muted botanical green that eases tension.", light: ["#3e6b57", "#ffffff"], dark: ["#9ccfb4", "#0c2318"] },
+  moss: { name: "Moss", mood: "Warm olive-pine with grounded calm.", light: ["#4d6241", "#ffffff"], dark: ["#afc49e", "#121c0e"] },
+  ochre: { name: "Ochre", mood: "Honeyed sand and soft morning light.", light: ["#8a5d1c", "#ffffff"], dark: ["#e8bf7c", "#261804"] },
+  amber: { name: "Amber", mood: "Warm lantern glow, energetic yet gentle.", light: ["#964804", "#ffffff"], dark: ["#ffb340", "#1f1200"] },
+  clay: { name: "Clay", mood: "Sun-baked terracotta and linen.", light: ["#9c3f2a", "#ffffff"], dark: ["#f0947d", "#2a0a02"] },
+  plum: { name: "Fig", mood: "Muted dusk plum, reflective and serene.", light: ["#6a4158", "#ffffff"], dark: ["#d6a6c0", "#220f1a"] },
 };
-export const accentOrder: AccentId[] = ["theme", "ink", "cobalt", "amber", "sage", "clay"];
+export const accentOrder: AccentId[] = ["theme", "ink", "slate", "cobalt", "sage", "moss", "ochre", "amber", "clay", "plum"];
+
+export const fontChoices: Record<
+  FontChoice,
+  { name: string; sample: string; note: string; faces?: Faces }
+> = {
+  theme: { name: "Theme pairing", sample: "Matches your palette", note: "Automatically harmonizes with the theme you choose." },
+  newsreader: {
+    name: "Newsreader",
+    sample: "Calm literary serif",
+    note: "Balanced optical serif designed for unhurried reading.",
+    faces: newsreader("Newsreader_500Medium"),
+  },
+  lora: {
+    name: "Lora",
+    sample: "Warm contemporary serif",
+    note: "Soft brushed curves suited for journals and reflection.",
+    faces: lora("Lora_500Medium"),
+  },
+  instrument: {
+    name: "Instrument Serif",
+    sample: "Tall editorial voice",
+    note: "Refined headline contrast paired with calm readable prose.",
+    faces: { ...newsreader("InstrumentSerif_400Regular"), italic: "InstrumentSerif_400Regular_Italic" },
+  },
+  system: {
+    name: "Clean Sans",
+    sample: "Crisp modern simplicity",
+    note: "Follows your device's native sans-serif for pure clarity.",
+    faces: { title: "", text: "", italic: "", strong: "" },
+  },
+};
+export const fontChoiceOrder: FontChoice[] = ["theme", "newsreader", "lora", "instrument", "system"];
+
+/** Resolves effective font faces honoring an explicit typography override. */
+export function resolveFonts(themeId: ThemeId, fontChoice: FontChoice = "theme"): Faces {
+  if (fontChoice === "theme" || !fontChoices[fontChoice]?.faces) {
+    return themes[themeId].fonts;
+  }
+  return fontChoices[fontChoice].faces!;
+}
 
 export type ThemeConfig = { theme: ThemeId; accent: AccentId; appearance: Appearance };
 

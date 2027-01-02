@@ -241,7 +241,7 @@ export function AISheet({
                 <PrimaryButton label={submitLabel} disabled={submitDisabled || authLoading} onPress={onSubmit} />
               ) : null}
               <QuietButton label="Discard" onPress={onDiscard} />
-              {onTrySample && devVisible ? (
+              {onTrySample ? (
                 <SubtleTextAction label="Preview sample" onPress={onTrySample} />
               ) : null}
             </View>
@@ -336,7 +336,7 @@ export function AISheet({
             <View style={{ gap: 10 }}>
               {onRetry ? <PrimaryButton label="Retry" onPress={onRetry} /> : null}
               <QuietButton label="Back" onPress={onDiscard} />
-              {onTrySample && devVisible ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
+              {onTrySample ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
             </View>
           </>
         ) : null}
@@ -353,7 +353,7 @@ export function AISheet({
             </View>
             <View style={{ gap: 10 }}>
               <QuietButton label="Back" onPress={onDiscard} />
-              {onTrySample && devVisible ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
+              {onTrySample ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
             </View>
           </>
         ) : null}
@@ -371,7 +371,7 @@ export function AISheet({
             <View style={{ gap: 10 }}>
               {onRetry ? <PrimaryButton label="Retry" onPress={onRetry} /> : null}
               <QuietButton label="Discard" onPress={onDiscard} />
-              {onTrySample && devVisible ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
+              {onTrySample ? <SubtleTextAction label="Preview sample" onPress={onTrySample} /> : null}
             </View>
           </>
         ) : null}

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChapterMapSvg } from "@/components/ChapterMapSvg";
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { HeaderActions, LiveTime, Meter } from "@/components/native";
+import { useNow } from "@/components/native/useNow";
 import { DomainArt, PrimaryButton, QuietButton, SectionTitle } from "@/components/parts";
 import { QuestRow } from "@/components/QuestRow";
 import { T } from "@/components/T";
@@ -42,7 +43,7 @@ import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 import { getLatestToolRecord, toolForArea } from "@/lib/tools";
 import type { ModuleId } from "@/lib/types";
-import { dailyMessage, greeting, minutesText } from "@/lib/words";
+import { dailyMessage, firstName, minutesText, personalGreeting, personalLine } from "@/lib/words";
 
 const TWO_MINUTES_SEC = 120;
 
@@ -66,6 +67,7 @@ export default function Today() {
   const burnt = useBurnt();
   const account = useAccount();
   const remainingToday = useRemainingToday();
+  const now = useNow("minute");
   const { runs } = useRunsState();
   const [recentSwaps, setRecentSwaps] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -150,7 +152,7 @@ export default function Today() {
     : undefined;
   const shortcutTool = toolForArea(prefs.primary || "growth");
   const shortcutRecord = getLatestToolRecord(shortcutTool.id, p, runs);
-  const hour = new Date().getHours();
+  const hour = now.getHours();
   const weekSet = new Set(weekKeys(today));
   const goalSessionsThisWeek = activeGoal
     ? p.completions.filter((x) => x.domain === activeGoal.domain && weekSet.has(x.date)).length
@@ -162,7 +164,8 @@ export default function Today() {
   const isEmptyNewUser = !prefs.domains.length && !plan.length && !activeGoal;
 
   const heroCard = () => {
-    const goalTitle = activeGoal?.title ?? "Start small today";
+    const who = firstName(prefs.name);
+    const goalTitle = activeGoal?.title ?? (who ? `A calm step, ${who}` : "Start small today");
     const progressMax = Math.max(1, plan.length);
     const progressLabel = allDone
       ? `All ${plan.length} done today`
@@ -175,13 +178,11 @@ export default function Today() {
         entering={enter(0)}
         className="mx-margin overflow-hidden rounded-card bg-card"
         style={{
-          gap: 14,
-          paddingHorizontal: 20,
-          paddingVertical: 18,
+          gap: 16,
+          paddingHorizontal: 22,
+          paddingVertical: 20,
           borderWidth: 0.5,
           borderColor: c.border,
-          borderTopWidth: 2,
-          borderTopColor: c.primary,
         }}
       >
         <View style={{ gap: 4 }}>
@@ -241,7 +242,7 @@ export default function Today() {
           </View>
         ) : allDone ? (
           <View style={{ gap: 6 }}>
-            <T size={20} display>That is today.</T>
+            <T size={20} display>{who ? `That is today, ${who}.` : "That is today."}</T>
             <T size={15} tone="muted">
               {d.doneToday.length} {d.doneToday.length === 1 ? "step" : "steps"} done, {minutesText(doneMinutes)}
               {d.gameFeatures ? `, +${earnedToday} XP` : ""}. The rest of the day is yours.
@@ -276,12 +277,13 @@ export default function Today() {
               }}
             />
 
-            <View className="flex-row" style={{ gap: 8 }}>
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Start just 2 minutes of ${nextStep.title}`}
                 onPress={() => startTwoMinutes(nextStep.id)}
                 className="min-h-[48px] flex-1 items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
+                style={{ minWidth: 132 }}
               >
                 <T size={14} weight="600">Just 2 minutes</T>
               </Pressable>
@@ -289,7 +291,8 @@ export default function Today() {
                 accessibilityRole="button"
                 accessibilityLabel={`Mark ${nextStep.title} done`}
                 onPress={() => toggle(nextStep.id)}
-                className="min-h-[48px] min-w-[96px] items-center justify-center rounded-control bg-secondary px-3 active:opacity-70"
+                className="min-h-[48px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70"
+                style={{ minWidth: 108, flexGrow: 1 }}
               >
                 <T size={14} weight="600">Mark done</T>
               </Pressable>
@@ -536,10 +539,10 @@ export default function Today() {
         {/* 1. Greeting */}
         <View className="mx-margin mb-item" style={{ gap: 2 }}>
           <T size={28} display style={{ color: burnt }}>
-            {greeting(hour)}{prefs.name ? `, ${prefs.name}` : ""}
+            {personalGreeting(hour, prefs.name)}
           </T>
           <T size={14} tone="muted">
-            {new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}
+            {now.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}
             {planned > 0 && !prefs.paused ? ` · ${minutesText(planned)} planned` : ""}
           </T>
         </View>
@@ -551,7 +554,7 @@ export default function Today() {
               FRESH START
             </T>
             <T size={22} display style={{ color: burnt }}>
-              Welcome back{prefs.name ? `, ${prefs.name}` : ""}.
+              {personalLine(prefs.name, "Welcome back")}.
             </T>
             <T size={15} tone="muted">
               It has been {freshStartOffer.missedDays} days. Nothing is lost and there is no backlog — pick one easy step when you are ready.
@@ -723,11 +726,18 @@ export default function Today() {
           </Pressable>
         ) : null}
 
-        {/* 2.5 Prominent Quick helpers AI strip (always respects visibility switch & sign-in note) */}
+        {/* 3. Rest of today's list (keeps daily plan right under the hero action) */}
+        {restOfList.length > 0 && !prefs.paused ? (
+          <Animated.View entering={enter(1)} className="mt-group px-margin">
+            {restList()}
+          </Animated.View>
+        ) : null}
+
+        {/* 3.5 Quiet Quick helpers strip + shortcut to Tools Studio */}
         {isAIFeaturesVisible() && !prefs.paused ? (
           <Animated.View
             entering={enter(1)}
-            className="mx-margin mt-inset overflow-hidden rounded-card bg-card"
+            className="mx-margin mt-group overflow-hidden rounded-card bg-card"
             style={{ borderWidth: 0.5, borderColor: c.border }}
           >
             <View
@@ -802,13 +812,19 @@ export default function Today() {
                 </Pressable>
               </Fragment>
             ))}
-          </Animated.View>
-        ) : null}
-
-        {/* 3. Rest of today's list */}
-        {restOfList.length > 0 && !prefs.paused ? (
-          <Animated.View entering={enter(1)} className="mt-group px-margin">
-            {restList()}
+            <View className="h-hairline bg-border" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open camera and AI tools in Tools tab"
+              onPress={() => {
+                tick();
+                router.push("/tools");
+              }}
+              className="min-h-[48px] flex-row items-center justify-between px-inset active:bg-secondary"
+            >
+              <T size={13.5} weight="600" tone="primary">Open camera & AI tools</T>
+              <SymbolView {...symbolProps("chevron.right")} size={13} tintColor={c.primary} />
+            </Pressable>
           </Animated.View>
         ) : null}
 

@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
 const SCANS_KEY = "lifemaxxing.ai.scans.v1";
-const MAX_SAVED_SCANS = 10;
+const MAX_SAVED_SCANS = 12;
 
 export type SavedScanItem = {
   id: string;
@@ -14,7 +14,7 @@ export type SavedScanItem = {
 
 export type SavedScanList = {
   id: string;
-  kind: "snap-to-tasks" | "room-reset";
+  kind: "snap-to-tasks" | "room-reset" | "manual";
   title: string;
   createdAt: string;
   items: SavedScanItem[];
@@ -59,7 +59,7 @@ function getSnapshot(): SavedScanList[] {
   return cache;
 }
 
-/** Local Tools-only store for confirmed camera-scan checklists. Never stores photos or alters Today. */
+/** Local Tools-only store for confirmed camera-scan and quick checklists. Never stores photos or alters Today. */
 export function useSavedScans(): SavedScanList[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
@@ -82,6 +82,37 @@ export function toggleScanItemDone(listId: string, itemId: string): void {
       ? {
           ...list,
           items: list.items.map((item) => (item.id === itemId ? { ...item, done: !item.done } : item)),
+        }
+      : list,
+  );
+  emit();
+  persist();
+}
+
+export function addScanItem(listId: string, item: Omit<SavedScanItem, "done">): void {
+  const text = item.text.trim();
+  if (!text) return;
+  cache = cache.map((list) =>
+    list.id === listId
+      ? {
+          ...list,
+          items: [
+            ...list.items,
+            { ...item, text, minutes: Math.max(1, Math.min(180, Math.round(item.minutes))), done: false },
+          ],
+        }
+      : list,
+  );
+  emit();
+  persist();
+}
+
+export function clearDoneScanItems(listId: string): void {
+  cache = cache.map((list) =>
+    list.id === listId
+      ? {
+          ...list,
+          items: list.items.filter((item) => !item.done),
         }
       : list,
   );

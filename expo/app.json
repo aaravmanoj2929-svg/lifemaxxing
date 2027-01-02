@@ -19,6 +19,8 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "LifeMaxxing uses your location to record distance, pace and route while you track a run or walk.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Optional screen-off tracking lets LifeMaxxing keep recording your run or walk when the screen locks.",
+        "NSCameraUsageDescription": "LifeMaxxing uses your camera only when you scan a whiteboard, timetable, or room to draft editable steps. Photos are shrunk on your phone and never saved to your gallery.",
+        "NSPhotoLibraryUsageDescription": "LifeMaxxing lets you pick a single photo to turn into editable steps or study dates. Only the photo you choose is read.",
         "UIBackgroundModes": ["location"]
       }
     },
@@ -34,6 +36,13 @@
       "expo-web-browser",
       "expo-image",
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "LifeMaxxing uses your camera only when you scan a whiteboard, timetable, or room to draft editable steps.",
+          "photosPermission": "LifeMaxxing lets you pick a single photo to turn into editable steps or study dates."
+        }
+      ],
       [
         "expo-location",
         {
@@ -52,7 +61,8 @@
         "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_LOCATION"
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA"
       ]
     }
   }

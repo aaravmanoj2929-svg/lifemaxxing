@@ -4,7 +4,7 @@ import { createContext, createElement, type ReactNode, useContext, useMemo } fro
 import { type ColorValue, DynamicColorIOS, Platform, StyleSheet } from "react-native";
 
 import { useProfile } from "./store";
-import { burnt, resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
+import { burnt, resolveFonts, resolveTokens, resolveWash, themes, type ThemeConfig, type Tokens, type Wash } from "./themes";
 
 export { innerRadius, radius } from "./radius";
 
@@ -69,10 +69,12 @@ export function useThemeConfig(): ThemeConfig {
   const { theme, accent, appearance } = useProfile().prefs;
   return useMemo(() => ({ theme, accent, appearance }), [theme, accent, appearance]);
 }
-/** The chosen theme's lettering and the way it draws a week. */
+/** The chosen theme's lettering (with optional typography override) and the way it draws a week. */
 export function useThemeStyle() {
-  const def = themes[useThemeConfig().theme];
-  return { fonts: def.fonts, family: def.fonts.title, week: def.week, caps: def.caps };
+  const { theme, fontChoice } = useProfile().prefs;
+  const def = themes[theme];
+  const fonts = useMemo(() => resolveFonts(theme, fontChoice ?? "theme"), [fontChoice, theme]);
+  return { fonts, family: fonts.title || undefined, week: def.week, caps: def.caps };
 }
 /** The cool-to-warm gradient behind the current screen, for the theme and appearance in use. */
 export function useWash(): Wash {
@@ -81,11 +83,16 @@ export function useWash(): Wash {
   return useMemo(() => resolveWash(cfg, scheme), [cfg, scheme]);
 }
 
-/** The burnt orange for serif headlines, for the appearance in use. */
+/** Headline ink: warm burnt terracotta by default, or harmonized with accent / primary ink. */
 export function useBurnt(): string {
   const override = useContext(ThemeOverrideContext);
   const scheme = useAppColorScheme();
-  return override ? override.burnt : burnt[scheme];
+  const colors = useThemeColors();
+  const tone = useProfile().prefs.headlineTone ?? "burnt";
+  if (override) return override.burnt;
+  if (tone === "accent") return colors.primary;
+  if (tone === "ink") return colors.foreground;
+  return burnt[scheme];
 }
 
 // NativeWind's store is what `dark:` utilities read, so hook colors and utilities cannot disagree.

@@ -125,6 +125,60 @@ function extractTextForSafety(req: AIRequest): string {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 32_000;
+const inFlightFeatures = new Set<AIFeatureId>();
+
+async function readErrorCode(error: unknown): Promise<{ status?: number; code?: string }> {
+  if (!error || typeof error !== "object") return {};
+  const ctx = (error as { context?: unknown }).context;
+  if (!ctx || typeof ctx !== "object") return {};
+  const res = ctx as { status?: number; clone?: () => { json?: () => Promise<unknown> }; json?: () => Promise<unknown> };
+  const status = typeof res.status === "number" ? res.status : undefined;
+  try {
+    const target = typeof res.clone === "function" ? res.clone() : res;
+    if (typeof target.json === "function") {
+      const body = await target.json();
+      if (body && typeof body === "object" && "error" in body) {
+        return { status, code: String((body as { error?: unknown }).error ?? "") };
+      }
+    }
+  } catch {
+    // Ignore non-JSON error bodies.
+  }
+  return { status };
+}
+
+function mapServerErrorCode<F extends AIFeatureId>(code: string, status?: number): AICallResult<F> {
+  if (code === "limit_reached" || status === 429) {
+    setRemainingToday(0);
+    return { ok: false, kind: "limit", message: "You have used today's 10 suggestions. Try again tomorrow." };
+  }
+  if (code === "unauthorized" || status === 401) {
+    return { ok: false, kind: "signedOut", message: "Please sign in again to continue." };
+  }
+  if (code === "ai_disabled") {
+    return { ok: false, kind: "disabled", message: "AI suggestions are turned off right now." };
+  }
+  if (code === "quota_unavailable" || status === 503) {
+    return { ok: false, kind: "error", message: "AI is temporarily busy. Please try again in a moment." };
+  }
+  if (code === "body_too_large" || status === 413) {
+    return {
+      ok: false,
+      kind: "error",
+      message: "That photo is still too large to send. Try moving back slightly or picking another photo.",
+    };
+  }
+  if (code === "invalid_output" || code === "upstream_failed" || status === 502) {
+    return {
+      ok: false,
+      kind: "error",
+      message: "The AI couldn't complete that cleanly. Tap Retry — it won't count against today's limit.",
+    };
+  }
+  return { ok: false, kind: "error", message: "That didn't go through. Tap Retry to try again." };
+}
+
 /**
  * Calls only the server-side `supabase/functions/ai` edge function.
  * Never retries automatically, never runs in the background, and never
@@ -135,6 +189,10 @@ export async function callAIFeature<F extends AIFeatureId>(
 ): Promise<AICallResult<F>> {
   if (detectImmediateDanger(extractTextForSafety(req))) {
     return { ok: false, kind: "safety", message: SAFETY_MESSAGE };
+  }
+
+  if (inFlightFeatures.has(req.feature)) {
+    return { ok: false, kind: "error", message: "Already working on that request. Please wait a moment." };
   }
 
   let sessionToken: string | undefined;
@@ -157,22 +215,33 @@ export async function callAIFeature<F extends AIFeatureId>(
     };
   }
 
+  inFlightFeatures.add(req.feature);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
   try {
-    const { data, error } = await supabase.functions.invoke("ai", {
-      body: req,
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("request_timeout")), REQUEST_TIMEOUT_MS);
     });
+    const { data, error } = await Promise.race([
+      supabase.functions.invoke("ai", { body: req }),
+      timeoutPromise,
+    ]);
 
     if (error) {
+      const { status, code } = await readErrorCode(error);
+      if (code || status) return mapServerErrorCode(code ?? "", status);
       const msg = (error.message ?? "").toLowerCase();
       if (msg.includes("429") || msg.includes("limit") || msg.includes("too many")) {
-        setRemainingToday(0);
-        return { ok: false, kind: "limit", message: "You have used today's 10 suggestions. Try again tomorrow." };
+        return mapServerErrorCode("limit_reached", 429);
       }
       if (msg.includes("401") || msg.includes("unauthor")) {
-        return { ok: false, kind: "signedOut", message: "Please sign in again to continue." };
+        return mapServerErrorCode("unauthorized", 401);
+      }
+      if (msg.includes("413")) {
+        return mapServerErrorCode("body_too_large", 413);
       }
       if (msg.includes("503") || msg.includes("disabled")) {
-        return { ok: false, kind: "disabled", message: "AI suggestions are turned off right now." };
+        return mapServerErrorCode("ai_disabled", 503);
       }
       if (msg.includes("network") || msg.includes("fetch") || msg.includes("offline")) {
         return { ok: false, kind: "offline", message: "You're offline. Everything else still works." };
@@ -185,14 +254,7 @@ export async function callAIFeature<F extends AIFeatureId>(
     }
     if (data && typeof data === "object" && "error" in data) {
       const code = String((data as { error?: unknown }).error ?? "");
-      if (code === "limit_reached") {
-        setRemainingToday(0);
-        return { ok: false, kind: "limit", message: "You have used today's 10 suggestions. Try again tomorrow." };
-      }
-      if (code === "ai_disabled") {
-        return { ok: false, kind: "disabled", message: "AI suggestions are turned off right now." };
-      }
-      return { ok: false, kind: "error", message: "The suggestion could not be read. You can try again." };
+      return mapServerErrorCode(code);
     }
 
     const payload =
@@ -202,7 +264,7 @@ export async function callAIFeature<F extends AIFeatureId>(
 
     const validated = parseAIResponse(req.feature, payload.data);
     if (!validated) {
-      return { ok: false, kind: "error", message: "The reply didn't match the expected format. Tap Retry to try again." };
+      return mapServerErrorCode("invalid_output", 502);
     }
 
     const serverRemaining = typeof payload.remainingToday === "number" ? payload.remainingToday : undefined;
@@ -220,9 +282,19 @@ export async function callAIFeature<F extends AIFeatureId>(
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : "";
+    if (msg.includes("request_timeout")) {
+      return {
+        ok: false,
+        kind: "error",
+        message: "That took too long to answer. Check your connection and tap Retry.",
+      };
+    }
     if (msg.includes("network") || msg.includes("fetch") || msg.includes("offline")) {
       return { ok: false, kind: "offline", message: "You're offline. Everything else still works." };
     }
     return { ok: false, kind: "error", message: "Something went wrong. Tap Retry to try again." };
+  } finally {
+    if (timer) clearTimeout(timer);
+    inFlightFeatures.delete(req.feature);
   }
 }

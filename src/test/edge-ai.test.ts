@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { consumeSharedQuota } from "../../supabase/functions/ai/quota";
+import { consumeSharedQuota, refundSharedQuota } from "../../supabase/functions/ai/quota";
 import {
   MAX_BODY_BYTES,
   payloadSafetyText,
@@ -104,5 +104,19 @@ describe("shared AI quota", () => {
         mock("bad"),
       ),
     ).toBeNull();
+  });
+
+  it("refunds quota safely on upstream failures and skips invalid config", async () => {
+    const okFetch = vi.fn(async () => Response.json({ result: 4 })) as typeof fetch;
+    expect(
+      await refundSharedQuota("user", "2027-01-01", "https://redis.test", "token", okFetch),
+    ).toBe(true);
+    expect(await refundSharedQuota("user", "2027-01-01", undefined, undefined, okFetch)).toBe(
+      false,
+    );
+    const badFetch = vi.fn(async () => new Response("err", { status: 500 })) as typeof fetch;
+    expect(
+      await refundSharedQuota("user", "2027-01-01", "https://redis.test", "token", badFetch),
+    ).toBe(false);
   });
 });

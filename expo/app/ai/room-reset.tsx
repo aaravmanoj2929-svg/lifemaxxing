@@ -24,7 +24,7 @@ function formatMMSS(totalSeconds: number): string {
 }
 
 export default function RoomResetScreen() {
-  const params = useLocalSearchParams<{ launch?: string }>();
+  const params = useLocalSearchParams<{ launch?: string; sample?: string }>();
   const c = useThemeColors();
   const burnt = useBurnt();
   const toast = useToast();
@@ -45,10 +45,14 @@ export default function RoomResetScreen() {
   const [timerRunning, setTimerRunning] = useState(false);
 
   useEffect(() => {
+    if (params.sample === "1") {
+      handleTrySample();
+    }
     return () => {
       setPhoto(null);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.sample]);
 
   useEffect(() => {
     if (!timerRunning) return;

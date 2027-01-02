@@ -11,12 +11,14 @@ import { Input } from "@/components/ui/Input";
 import { Wash } from "@/components/Wash";
 import { signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, useAccount } from "@/lib/auth";
 import { readable } from "@/lib/layout";
+import { useReduceMotion } from "@/lib/motion";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 
 export default function SignIn() {
   const account = useAccount();
   const c = useThemeColors();
   const burnt = useBurnt();
+  const reduceMotion = useReduceMotion();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
@@ -24,15 +26,20 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
-  const rise = useRef(new Animated.Value(0)).current;
-  const glow = useRef(new Animated.Value(0)).current;
+  const rise = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  const glow = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {
-    Animated.timing(rise, { toValue: 1, duration: 620, useNativeDriver: true }).start();
+    if (reduceMotion) {
+      rise.setValue(1);
+      glow.setValue(0.35);
+      return;
+    }
+    Animated.timing(rise, { toValue: 1, duration: 520, useNativeDriver: true }).start();
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(glow, { toValue: 1, duration: 2800, useNativeDriver: true }),
-        Animated.timing(glow, { toValue: 0, duration: 2800, useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0.72, duration: 2800, useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0.35, duration: 2800, useNativeDriver: true }),
       ]),
     );
     loop.start();
@@ -40,7 +47,7 @@ export default function SignIn() {
       rise.stopAnimation();
       glow.stopAnimation();
     };
-  }, [glow, rise]);
+  }, [glow, reduceMotion, rise]);
 
   const emailOk = /^\S+@\S+\.\S+$/.test(email.trim());
   const ready = emailOk && password.length >= 8 && !busy;
@@ -202,12 +209,14 @@ export default function SignIn() {
           width: 300,
           height: 300,
           borderRadius: 180,
-          opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.8] }),
-          transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.08] }) }],
+          opacity: glow,
+          transform: reduceMotion
+            ? []
+            : [{ scale: glow.interpolate({ inputRange: [0.35, 0.72], outputRange: [0.92, 1.06] }) }],
         }}
       >
         <LinearGradient
-          colors={["#ff9a4a88", "#df5b1322", "#05030200"]}
+          colors={[`${c.primary}38`, `${c.primary}10`, "transparent"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{ flex: 1, borderRadius: 180 }}
@@ -225,24 +234,24 @@ export default function SignIn() {
           }}
         >
           <View className="mb-group" style={{ gap: 8, paddingHorizontal: 4 }}>
-            <T size={13} weight="700" tone="primary" style={{ letterSpacing: 1.8 }}>
-              LIFEMAXXING / YOUR NEXT CHAPTER
+            <T size={14} weight="600" tone="primary">
+              LifeMaxxing
             </T>
             <T size={34} display accessibilityRole="header">
               Make the next move count.
             </T>
-            <T tone="muted">A calmer, sharper way to keep momentum without burning out.</T>
+            <T tone="muted">Optional sign-in for live AI and camera tools. Your plan and logs stay on this phone.</T>
           </View>
           <View
             className="rounded-card bg-card p-inset"
             style={{
-              borderWidth: 1,
-              borderColor: "rgba(143, 58, 11, 0.35)",
+              borderWidth: 0.5,
+              borderColor: c.border,
               shadowColor: "#000",
-              shadowOpacity: 0.18,
-              shadowRadius: 28,
-              shadowOffset: { width: 0, height: 14 },
-              elevation: 8,
+              shadowOpacity: 0.08,
+              shadowRadius: 18,
+              shadowOffset: { width: 0, height: 8 },
+              elevation: 4,
             }}
           >
             {body}

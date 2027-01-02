@@ -42,7 +42,7 @@ import {
 import { symbolProps } from "@/lib/symbols";
 import { useBurnt, useThemeColors } from "@/lib/theme";
 import type { Activity } from "@/lib/types";
-import { minutesText } from "@/lib/words";
+import { minutesText, personalLine } from "@/lib/words";
 
 type Filter = "all" | "quick" | "study" | "focus" | "saved" | "mine";
 const filters: { id: Filter; label: string }[] = [
@@ -329,7 +329,7 @@ export default function Explore() {
       {!searching && picks.length > 0 ? (
         <View className="px-margin" style={{ gap: 10 }}>
           <T size={20} display accessibilityRole="header" style={{ color: burnt }}>
-            {maxMinutes ? `Fits in ${maxMinutes} minutes` : "Picked for you"}
+            {maxMinutes ? `Fits in ${maxMinutes} minutes` : personalLine(p.prefs.name, "Picked for you")}
           </T>
           <Group>
             {picks.map((pick) =>

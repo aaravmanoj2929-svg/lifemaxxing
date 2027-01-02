@@ -145,6 +145,8 @@ export default function RootLayout() {
                     <Stack.Screen name="lesson/[id]" options={{ ...pushed, title: "Lesson" }} />
                     <Stack.Screen name="plan" options={{ ...pushed, title: "My plan" }} />
                     <Stack.Screen name="appearance" options={{ ...pushed, title: "Appearance" }} />
+                    <Stack.Screen name="typography" options={{ ...pushed, title: "Typography" }} />
+                    <Stack.Screen name="colors" options={{ ...pushed, title: "Accent colors" }} />
                     <Stack.Screen name="arrange" options={{ ...pushed, title: "Today layout" }} />
                     <Stack.Screen name="goals" options={{ ...pushed, title: "Goals" }} />
                     <Stack.Screen name="review" options={{ ...pushed, title: "Weekly review" }} />

@@ -358,6 +358,14 @@ export function removeHealthLog(id: string) {
   update((p) => ({ ...p, healthLogs: (p.healthLogs ?? []).filter((x) => x.id !== id) }));
 }
 
+export function restoreHealthLog(log: HealthLog) {
+  update((p) => {
+    const current = p.healthLogs ?? [];
+    if (current.some((x) => x.id === log.id)) return p;
+    return { ...p, healthLogs: [...current, log] };
+  });
+}
+
 export function logFocusBlock(minutes: number) {
   const value = Math.max(1, Math.round(minutes));
   update((p) => {

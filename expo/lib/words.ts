@@ -33,6 +33,30 @@ export function greeting(hour: number): string {
   return "Good evening";
 }
 
+/** Clean trimmed first name for warm, non-repetitive greetings. */
+export function firstName(name: string | undefined): string {
+  const clean = (name ?? "").trim();
+  if (!clean) return "";
+  return clean.split(/\s+/)[0] ?? clean;
+}
+
+export function personalGreeting(hour: number, name: string | undefined): string {
+  const who = firstName(name);
+  const base = greeting(hour);
+  return who ? `${base}, ${who}` : base;
+}
+
+export function possessiveLabel(name: string | undefined, noun: string, fallback: string): string {
+  const who = firstName(name);
+  if (!who) return fallback;
+  return who.endsWith("s") || who.endsWith("S") ? `${who}’ ${noun}` : `${who}’s ${noun}`;
+}
+
+export function personalLine(name: string | undefined, text: string): string {
+  const who = firstName(name);
+  return who ? `${text}, ${who}` : text;
+}
+
 const calm = [
   "One small thing is enough to count today.",
   "You choose what better means. Start wherever feels right.",

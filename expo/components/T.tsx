@@ -24,13 +24,15 @@ export type TProps = TextProps & {
 export function T({ size = 18, tone = "default", weight, display, serif, italic, caps, tabular, style, ...props }: TProps) {
   const c = useThemeColors();
   const t = useThemeStyle();
-  const larger = useProfile().prefs.largerText;
-  const fontSize = Math.round(size * (larger ? 1.15 : 1));
+  const { largerText, textScale, lineSpacing } = useProfile().prefs;
+  const scale = typeof textScale === "number" && textScale > 0 ? textScale : largerText ? 1.15 : 1;
+  const fontSize = Math.round(size * scale);
+  const airyBoost = lineSpacing === "airy" ? 0.14 : 0;
   const color =
     tone === "muted" ? c.mutedForeground : tone === "primary" ? c.primary : tone === "onPrimary" ? c.primaryForeground : tone === "destructive" ? c.destructive : c.foreground;
   const upper = caps && t.caps;
   // A loaded face carries its own weight; asking for one on top makes Android draw a false bold.
-  const family = upper
+  const rawFamily = upper
     ? undefined
     : italic
       ? t.fonts.italic
@@ -39,15 +41,17 @@ export function T({ size = 18, tone = "default", weight, display, serif, italic,
         : serif
           ? Number(weight ?? 400) >= 600 ? t.fonts.strong : t.fonts.text
           : undefined;
+  const family = rawFamily ? rawFamily : undefined;
+  const baseWeight = display && !family ? "600" : upper ? "600" : "400";
   return (
     <Text
       {...props}
       style={[
         {
           fontSize: upper ? Math.round(fontSize * 0.82) : fontSize,
-          lineHeight: Math.round(fontSize * (display && size >= 22 ? 1.2 : 1.4)),
+          lineHeight: Math.round(fontSize * ((display && size >= 22 ? 1.2 : 1.42) + airyBoost)),
           color,
-          fontWeight: family ? "normal" : (weight ?? (upper ? "600" : "400")),
+          fontWeight: family ? "normal" : (weight ?? baseWeight),
           fontFamily: family,
           letterSpacing: upper ? 1.1 : display && size >= 28 ? -0.5 : 0,
           textTransform: upper ? "uppercase" : undefined,

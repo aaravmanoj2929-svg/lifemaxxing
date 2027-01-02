@@ -47,7 +47,10 @@ export type Domain = {
 };
 
 export type ThemeId = "universal" | "editorial" | "performance" | "studio" | "architect" | "nature";
-export type AccentId = "theme" | "ink" | "cobalt" | "amber" | "sage" | "clay";
+export type AccentId = "theme" | "ink" | "cobalt" | "amber" | "sage" | "clay" | "slate" | "moss" | "plum" | "ochre";
+export type FontChoice = "theme" | "newsreader" | "lora" | "instrument" | "system";
+export type LineSpacing = "cozy" | "airy";
+export type HeadlineTone = "burnt" | "accent" | "ink";
 export type ArchetypeId = "scholar" | "athlete" | "creator" | "builder" | "explorer" | "generalist" | "mix";
 export type Appearance = "system" | "light" | "dark" | "contrast";
 export type Density = "minimal" | "expressive" | "data";
@@ -85,6 +88,10 @@ export type Prefs = {
   appearance: Appearance;
   glass: "regular" | "clear";
   accent: AccentId;
+  fontChoice?: FontChoice;
+  textScale?: number;
+  lineSpacing?: LineSpacing;
+  headlineTone?: HeadlineTone;
   density: Density;
   reduceMotion: boolean;
   largerText: boolean;

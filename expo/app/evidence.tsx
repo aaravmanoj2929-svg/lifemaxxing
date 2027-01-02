@@ -12,9 +12,14 @@ export default function Evidence() {
       <T tone="muted" style={{ marginTop: 8 }}>You decide what better means. Nothing here is mandatory, and rest counts as progress.</T>
 
       <Block title="How suggestions are chosen">
-        <T>Suggestions follow simple rules, not an AI model. An activity ranks higher when it is in an area you chose, matches the level you set, fits your time and effort sliders, suits what motivates you, and has not been done in the last day.</T>
+        <T>Your daily plan follows simple on-device rules, not an AI model. An activity ranks higher when it is in an area you chose, matches the level you set, fits your time and effort sliders, suits what motivates you, and has not been done in the last day.</T>
         <T>For learning and practice areas, something you did three or more days ago is nudged back up, because spaced practice works better than cramming.</T>
         <T>Every suggestion says why it is there. You can replace it, hide it for good, or ignore it. Your goals never change unless you change them.</T>
+      </Block>
+
+      <Block title="Optional AI and camera tools">
+        <T>AI tools in the Tools tab are optional and ask for your consent before the first live request. Only the text you type or the single photo you take or choose right then is sent — never your photo library, GPS routes, reflections, health logs, or money records.</T>
+        <T>Photos are shrunk on your phone in memory before sending, never added to your gallery, and cleared as soon as you remove them or close the tool. Prompts are not logged, and every suggestion stays editable until you approve it.</T>
       </Block>
 
       <Block title="XP, levels and streaks">
@@ -27,7 +32,7 @@ export default function Evidence() {
       </Block>
 
       <Block title="Your data">
-        <T>Everything you enter stays on this phone. There is no account and nothing is shared.</T>
+        <T>Your plan, progress, logs, checklists, and GPS routes stay on this phone by default. Signing in is optional and is only needed to run live AI suggestions. GPS routes stay off CSV and JSON exports unless you choose to include them.</T>
       </Block>
 
       <Block title="On your phone">

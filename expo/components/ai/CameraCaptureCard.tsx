@@ -1,8 +1,9 @@
+import * as FileSystem from "expo-file-system/legacy";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useRef, useState } from "react";
-import { Image, Platform, Pressable, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Image, Linking, Platform, Pressable, View } from "react-native";
 
 import { QuietButton } from "@/components/parts";
 import { T } from "@/components/T";
@@ -10,15 +11,30 @@ import { tick } from "@/lib/haptics";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 
+const MAX_SAFE_BASE64 = 1_850_000;
+
 export type CapturedPhoto = {
   base64: string;
   previewUri: string;
   mimeType: "image/jpeg";
 };
 
+function removeTempFile(uri: string | null | undefined) {
+  if (!uri || Platform.OS === "web" || !uri.startsWith("file://")) return;
+  FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+}
+
+function resizeAction(width: number | undefined, height: number | undefined, maxEdge: number): ImageManipulator.Action {
+  if (height && width && height > width) {
+    return { resize: { height: maxEdge } };
+  }
+  return { resize: { width: maxEdge } };
+}
+
 /**
  * Shared camera and photo-library capture widget for all three vision workflows.
- * Resizes images to max 1024px JPEG in memory only and guarantees cleanup on clear/unmount.
+ * Resizes the longest edge to max 1024px JPEG (re-compressing if near the server cap)
+ * and deletes temporary files when removed or unmounted.
  */
 export function CameraCaptureCard({
   photo,
@@ -33,11 +49,27 @@ export function CameraCaptureCard({
 }) {
   const c = useThemeColors();
   const [message, setMessage] = useState("");
+  const [permissionDenied, setPermissionDenied] = useState(false);
   const [busy, setBusy] = useState(false);
   const launchedRef = useRef(false);
+  const tempUriRef = useRef<string | null>(null);
+
+  const clearTemp = useCallback(() => {
+    if (tempUriRef.current) {
+      removeTempFile(tempUriRef.current);
+      tempUriRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearTemp();
+    };
+  }, [clearTemp]);
 
   const pickAndShrink = async (useCamera: boolean) => {
     setMessage("");
+    setPermissionDenied(false);
     if (Platform.OS === "web" && useCamera) {
       setMessage("Live camera opens in the iPhone/Android app. Choose a photo below to scan on web.");
       return;
@@ -48,6 +80,7 @@ export function CameraCaptureCard({
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
+        setPermissionDenied(true);
         setMessage(permissionHint);
         return;
       }
@@ -57,23 +90,40 @@ export function CameraCaptureCard({
 
       if (picked.canceled || !picked.assets[0]) return;
       const asset = picked.assets[0];
-      const resized = await ImageManipulator.manipulateAsync(
+
+      let resized = await ImageManipulator.manipulateAsync(
         asset.uri,
-        [{ resize: { width: 1024 } }],
+        [resizeAction(asset.width, asset.height, 1024)],
         { compress: 0.65, format: ImageManipulator.SaveFormat.JPEG, base64: true },
       );
-      if (!resized.base64) {
-        setMessage("Could not prepare that image. Try another photo.");
+
+      // Dense whiteboards or low-light photos can still exceed the server limit; run one tighter pass.
+      if (!resized.base64 || resized.base64.length > MAX_SAFE_BASE64) {
+        const firstUri = resized.uri;
+        resized = await ImageManipulator.manipulateAsync(
+          asset.uri,
+          [resizeAction(asset.width, asset.height, 800)],
+          { compress: 0.48, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+        );
+        if (firstUri !== resized.uri) removeTempFile(firstUri);
+      }
+
+      if (!resized.base64 || resized.base64.length > MAX_SAFE_BASE64) {
+        removeTempFile(resized.uri);
+        setMessage("That photo is still too detailed to send. Try moving closer to the main area or using brighter light.");
         return;
       }
+
+      clearTemp();
+      tempUriRef.current = resized.uri;
       onPhotoChange({
         base64: resized.base64,
         previewUri: resized.uri,
         mimeType: "image/jpeg",
       });
-      setMessage("Ready to scan. Resized in memory and never saved after reading.");
+      setMessage("Ready to scan. Resized on your phone and removed when you clear or close this screen.");
     } catch {
-      setMessage("Photo capture requires a development build with expo-image-picker.");
+      setMessage("Photo capture requires a development build with camera access enabled.");
     } finally {
       setBusy(false);
     }
@@ -107,7 +157,7 @@ export function CameraCaptureCard({
             <View className="flex-row items-center gap-2" style={{ flex: 1 }}>
               <SymbolView {...symbolProps("checkmark.circle.fill")} size={15} tintColor={c.primary} />
               <T size={12.5} weight="600" numberOfLines={1}>
-                In memory only · ready
+                Ready to scan · not saved
               </T>
             </View>
             <Pressable
@@ -115,6 +165,7 @@ export function CameraCaptureCard({
               accessibilityLabel="Remove selected photo"
               onPress={() => {
                 tick();
+                clearTemp();
                 onPhotoChange(null);
                 setMessage("");
               }}
@@ -170,8 +221,19 @@ export function CameraCaptureCard({
         />
       </View>
 
+      {permissionDenied && Platform.OS !== "web" ? (
+        <QuietButton
+          label="Open Settings"
+          icon="gear"
+          onPress={() => {
+            tick();
+            Linking.openSettings().catch(() => {});
+          }}
+        />
+      ) : null}
+
       {message ? (
-        <T size={12.5} tone="muted">
+        <T size={12.5} tone="muted" accessibilityLiveRegion="polite">
           {message}
         </T>
       ) : null}

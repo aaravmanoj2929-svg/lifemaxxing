@@ -18,7 +18,7 @@ import { useThemeColors } from "@/lib/theme";
 import type { ChapterLength } from "@/lib/types";
 
 export default function SnapToTasksScreen() {
-  const params = useLocalSearchParams<{ launch?: string }>();
+  const params = useLocalSearchParams<{ launch?: string; sample?: string }>();
   const c = useThemeColors();
   const p = useProfile();
   const today = useToday();
@@ -34,10 +34,14 @@ export default function SnapToTasksScreen() {
   const [selected, setSelected] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
+    if (params.sample === "1") {
+      handleTrySample();
+    }
     return () => {
       setPhoto(null);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.sample]);
 
   const autoLaunch =
     params.launch === "camera" ? "camera" : params.launch === "library" ? "library" : undefined;

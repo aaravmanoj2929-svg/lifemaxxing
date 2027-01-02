@@ -25,13 +25,19 @@ export const AI_FEATURE_IMAGE: Record<AIFeatureId, ImageSourcePropType> = {
   "practice-room": AI_IMAGES.calmReset,
 };
 
+export type AIStudioFilter = "all" | "camera" | "planning" | "study" | "reset";
+
 export type AIStudioCardDef = {
   id: AIFeatureId;
   title: string;
   subtitle: string;
   route: string;
   kind: "camera" | "text";
+  category: Exclude<AIStudioFilter, "all">;
   kindLabel: string;
+  timeHint: string;
+  /** Subtle overlay tint so reused photos look distinct inside the gallery. */
+  tint?: string;
   image: ImageSourcePropType;
   symbol: string;
   android: string;
@@ -45,7 +51,9 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Whiteboard, desk, or handwritten list to editable checklist",
     route: "/ai/snap-to-tasks",
     kind: "camera",
+    category: "camera",
     kindLabel: "Camera",
+    timeHint: "Editable list",
     image: AI_IMAGES.whiteboardTasks,
     symbol: "camera.viewfinder",
     android: "document_scanner",
@@ -56,7 +64,9 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Messy room or desk photo to calm 2-minute starter steps",
     route: "/ai/room-reset",
     kind: "camera",
+    category: "camera",
     kindLabel: "Camera",
+    timeHint: "2-min timer",
     image: AI_IMAGES.roomTidy,
     symbol: "sparkles",
     android: "cleaning_services",
@@ -67,7 +77,10 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Timetable or syllabus photo straight to Study room dates",
     route: "/ai/photo-to-plan",
     kind: "camera",
+    category: "study",
     kindLabel: "Camera",
+    timeHint: "Study dates",
+    tint: "rgba(92, 48, 22, 0.14)",
     image: AI_IMAGES.studyTable,
     symbol: "calendar.badge.plus",
     android: "event_note",
@@ -78,21 +91,12 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Turn a big goal into small, editable chapter steps",
     route: "/ai/goal-to-chapter",
     kind: "text",
+    category: "planning",
     kindLabel: "Planner",
+    timeHint: "3–10 steps",
     image: AI_IMAGES.goalBlueprint,
     symbol: "flag",
     android: "flag",
-  },
-  {
-    id: "unstick",
-    title: "Unstick today",
-    subtitle: "Pick one tiny next step when energy or time feels tight",
-    route: "/ai/unstick",
-    kind: "text",
-    kindLabel: "Reset",
-    image: AI_IMAGES.calmReset,
-    symbol: "arrow.uturn.left.circle",
-    android: "replay",
   },
   {
     id: "brain-dump",
@@ -100,10 +104,26 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Sort loose thoughts into Now, Later, and Let go",
     route: "/ai/brain-dump",
     kind: "text",
+    category: "planning",
     kindLabel: "Sort",
+    timeHint: "Quick triage",
+    tint: "rgba(42, 30, 22, 0.18)",
     image: AI_IMAGES.heroCamera,
     symbol: "tray.full",
     android: "inbox",
+  },
+  {
+    id: "unstick",
+    title: "Unstick today",
+    subtitle: "Pick one tiny next step when energy or time feels tight",
+    route: "/ai/unstick",
+    kind: "text",
+    category: "reset",
+    kindLabel: "Reset",
+    timeHint: "5-min step",
+    image: AI_IMAGES.calmReset,
+    symbol: "arrow.uturn.left.circle",
+    android: "replay",
   },
   {
     id: "teach-back",
@@ -111,7 +131,10 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Explain a topic simply to uncover recall questions",
     route: "/ai/teach-back",
     kind: "text",
+    category: "study",
     kindLabel: "Study",
+    timeHint: "Up to 3 Qs",
+    tint: "rgba(34, 48, 42, 0.18)",
     image: AI_IMAGES.studyTable,
     symbol: "lightbulb",
     android: "lightbulb",
@@ -122,11 +145,22 @@ export const AI_STUDIO_CARDS: AIStudioCardDef[] = [
     subtitle: "Rehearse a speech or interview in up to 5 short turns",
     route: "/ai/practice-room",
     kind: "text",
+    category: "study",
     kindLabel: "Coach",
+    timeHint: "5 turns max",
+    tint: "rgba(62, 34, 24, 0.22)",
     image: AI_IMAGES.calmReset,
     symbol: "bubble.left.and.bubble.right",
     android: "forum",
   },
+];
+
+export const AI_STUDIO_FILTERS: { id: AIStudioFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "camera", label: "Camera" },
+  { id: "planning", label: "Planning" },
+  { id: "study", label: "Study" },
+  { id: "reset", label: "Reset" },
 ];
 
 export type HeroVisionMode = {

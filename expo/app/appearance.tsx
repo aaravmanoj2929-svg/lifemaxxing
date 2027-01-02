@@ -1,101 +1,167 @@
+import { router } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { Pressable, View } from "react-native";
 
 import { Glass } from "@/components/Glass";
-import { SegmentedControl, Toggle } from "@/components/native";
-import { DomainArt, Group } from "@/components/parts";
+import { SegmentedControl } from "@/components/native";
+import { DomainArt, Group, Row } from "@/components/parts";
 import { Block, Screen } from "@/components/Screen";
 import { T } from "@/components/T";
 import { Week } from "@/components/Week";
 import { useDay } from "@/lib/hooks";
 import { domainOf, setPrefs } from "@/lib/store";
-import { useAppColorScheme, useThemeColors } from "@/lib/theme";
-import { accentOrder, accents, themeOrder, themes } from "@/lib/themes";
+import { symbolProps } from "@/lib/symbols";
+import { useAppColorScheme, useBurnt, useCardSurface, useThemeColors } from "@/lib/theme";
+import { accents, fontChoices, themeOrder, themes } from "@/lib/themes";
+import { dailyMessage, personalGreeting } from "@/lib/words";
 
 export default function Appearance() {
   const d = useDay();
   const { p } = d;
   const { prefs } = p;
   const c = useThemeColors();
+  const burnt = useBurnt();
+  const surface = useCardSurface();
   const scheme = useAppColorScheme();
-  const pad = { padding: 16 } as const;
   const sample = domainOf(p, prefs.primary || "growth");
+  const hour = new Date().getHours();
+  const activeFont = prefs.fontChoice && prefs.fontChoice !== "theme" ? fontChoices[prefs.fontChoice].name : "Theme pairing";
+  const activeAccent = prefs.accent === "theme" ? "Theme default" : accents[prefs.accent].name;
 
   return (
     <Screen>
-      <View>
-        <DomainArt domain={sample} style={{ height: 150 }} />
-        <Glass style={{ position: "absolute", left: 12, right: 12, bottom: 12, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12 }}>
-          <T size={15} weight="600">Controls float on glass</T>
-          <T size={13} tone="muted">{prefs.reduceTransparency ? "Solid, because Reduce transparency is on" : prefs.glass === "clear" ? "Clear: more of the picture shows through" : "Regular: more opaque, easier to read"}</T>
-        </Glass>
-      </View>
-      <View className="mt-inset">
-        <Week stats={d.stats} today={d.today} target={prefs.sessionsPerWeek} density={prefs.density} height={64} />
+      <View
+        style={{
+          backgroundColor: surface,
+          borderRadius: 24,
+          borderWidth: 0.5,
+          borderColor: c.border,
+          padding: 24,
+          gap: 10,
+        }}
+      >
+        <T size={13} tone="muted">{themes[prefs.theme].name} atmosphere</T>
+        <T size={28} display style={{ color: burnt }}>
+          {personalGreeting(hour, prefs.name)}
+        </T>
+        <T size={15} serif tone="muted">
+          {dailyMessage(d.today)}
+        </T>
+        <View className="mt-2">
+          <Week stats={d.stats} today={d.today} target={prefs.sessionsPerWeek} density={prefs.density} height={58} />
+        </View>
       </View>
 
-      <Block title="Theme">
+      <Block title="Customize further">
+        <Group>
+          <Row
+            icon="doc.text"
+            title="Typography & reading"
+            detail="Typeface pairing, text size, line spacing, and density"
+            value={activeFont}
+            onPress={() => router.push("/typography")}
+          />
+          <Row
+            icon="paintbrush"
+            title="Accent colors"
+            detail="Choose a calm swatch and headline tone"
+            value={activeAccent}
+            onPress={() => router.push("/colors")}
+          />
+        </Group>
+      </Block>
+
+      <Block title="Themes">
         <Group>
           {themeOrder.map((id) => {
             const t = themes[id][scheme];
             const on = prefs.theme === id;
             return (
-              <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${themes[id].name}. ${themes[id].line}`} onPress={() => setPrefs({ theme: id, accent: "theme" })} className="min-h-[64px] flex-row items-center gap-item px-inset py-item active:bg-secondary">
-                <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: t.background, borderWidth: on ? 2 : 0.5, borderColor: on ? c.primary : c.border, alignItems: "center", justifyContent: "center" }}>
-                  <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: t.primary }} />
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${themes[id].name}. ${themes[id].line}`}
+                onPress={() => setPrefs({ theme: id, accent: "theme" })}
+                className="flex-row items-center px-inset active:bg-secondary"
+                style={{ minHeight: 72, paddingVertical: 14, gap: 14 }}
+              >
+                <View
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 14,
+                    backgroundColor: t.background,
+                    borderWidth: on ? 2 : 0.5,
+                    borderColor: on ? c.primary : c.border,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    overflow: "hidden",
+                  }}
+                >
+                  <View
+                    style={{
+                      position: "absolute",
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      height: 18,
+                      backgroundColor: t.card,
+                    }}
+                  />
+                  <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: t.primary, marginBottom: 4 }} />
                 </View>
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: 3 }}>
                   <T weight={on ? "600" : "400"}>{themes[id].name}</T>
                   <T size={13} tone="muted">{themes[id].line}</T>
                 </View>
+                {on ? <SymbolView {...symbolProps("checkmark")} size={18} tintColor={c.primary} /> : null}
               </Pressable>
             );
           })}
         </Group>
       </Block>
 
-      <Block title="Appearance">
+      <Block title="Appearance mode">
         <SegmentedControl
-          options={[{ label: "System", value: "system" }, { label: "Light", value: "light" }, { label: "Dark", value: "dark" }, { label: "Contrast", value: "contrast" }]}
+          options={[
+            { label: "System", value: "system" },
+            { label: "Light", value: "light" },
+            { label: "Dark", value: "dark" },
+            { label: "Contrast", value: "contrast" },
+          ]}
           value={prefs.appearance}
           onChange={(v) => setPrefs({ appearance: v })}
         />
-        <T size={13} tone="muted">System follows your phone. Contrast follows it too, with stronger text and lines.</T>
+        <T size={13} tone="muted">
+          System follows your device setting. Contrast strengthens text and hairlines for effortless legibility.
+        </T>
       </Block>
 
-      <Block title="Accent">
-        <View className="flex-row flex-wrap" style={{ gap: 8 }}>
-          {accentOrder.map((id) => {
-            const on = prefs.accent === id;
-            const color = id === "theme" ? themes[prefs.theme][scheme].primary : accents[id][scheme][0];
-            const name = id === "theme" ? "Theme" : accents[id].name;
-            return (
-              <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${name} accent`} onPress={() => setPrefs({ accent: id })} className="min-h-[64px] min-w-[52px] items-center justify-center active:opacity-60" style={{ gap: 4 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: on ? c.foreground : "transparent", alignItems: "center", justifyContent: "center" }}>
-                  <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: color, borderWidth: 0.5, borderColor: c.border }} />
-                </View>
-                <T size={13} tone={on ? "default" : "muted"} weight={on ? "600" : "400"}>{name}</T>
-              </Pressable>
-            );
-          })}
+      <Block title="Glass & surface">
+        <View style={{ gap: 12 }}>
+          <View>
+            <DomainArt domain={sample} style={{ height: 132 }} />
+            <Glass style={{ position: "absolute", left: 12, right: 12, bottom: 12, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 11 }}>
+              <T size={14} weight="600">Controls float gently</T>
+              <T size={12} tone="muted">
+                {prefs.reduceTransparency
+                  ? "Solid surface while Reduce transparency is on"
+                  : prefs.glass === "clear"
+                    ? "Clear glass lets more atmosphere through"
+                    : "Regular frosted glass keeps labels calm and crisp"}
+              </T>
+            </Glass>
+          </View>
+          <SegmentedControl
+            options={[
+              { label: "Regular", value: "regular" },
+              { label: "Clear", value: "clear" },
+            ]}
+            value={prefs.glass}
+            onChange={(v) => setPrefs({ glass: v })}
+          />
         </View>
-      </Block>
-
-      <Block title="Glass">
-        <SegmentedControl options={[{ label: "Regular", value: "regular" }, { label: "Clear", value: "clear" }]} value={prefs.glass} onChange={(v) => setPrefs({ glass: v })} />
-      </Block>
-
-      <Block title="Detail">
-        <SegmentedControl options={[{ label: "Minimal", value: "minimal" }, { label: "Expressive", value: "expressive" }, { label: "Data-rich", value: "data" }]} value={prefs.density} onChange={(v) => setPrefs({ density: v })} />
-      </Block>
-
-      <Block title="Comfort">
-        <Group>
-          <View style={pad}><Toggle label="Reduce motion" value={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} /></View>
-          <View style={pad}><Toggle label="Larger text" value={prefs.largerText} onChange={(v) => setPrefs({ largerText: v })} /></View>
-          <View style={pad}><Toggle label="Reduce transparency" detail="Glass becomes a solid surface" value={prefs.reduceTransparency} onChange={(v) => setPrefs({ reduceTransparency: v })} /></View>
-          <View style={pad}><Toggle label="Low clutter" detail="Today shows only your list, focus and week" value={prefs.lowClutter} onChange={(v) => setPrefs({ lowClutter: v })} /></View>
-          <View style={pad}><Toggle label="Game features" detail="Progress map, daily three, bonus step, badges and brief celebrations. All progress is kept if turned off." value={prefs.gameFeatures !== false} onChange={(v) => setPrefs({ gameFeatures: v })} /></View>
-        </Group>
       </Block>
     </Screen>
   );
